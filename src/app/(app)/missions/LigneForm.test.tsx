@@ -48,6 +48,13 @@ const DEPUIS_COMMANDE = {
   engagementSource: 'DOLIBARR_COMMANDE' as const,
   engagementVerrouille: true,
 }
+/** Reprise d'une tâche de projet : Dolibarr tient les jours, pas le prix. */
+const DEPUIS_PROJET = {
+  ...MANUELLE,
+  tjmCents: 0,
+  engagementSource: 'DOLIBARR_PROJET' as const,
+  engagementVerrouille: true,
+}
 /** Étiquetée Dolibarr, mais plus rien ne la rattache : une mission locale. */
 const DETACHEE = {
   ...MANUELLE,
@@ -130,6 +137,17 @@ describe('LigneForm', () => {
     // Et rien n'est soumis : le formulaire n'envoie pas ce qu'il sait refusé.
     expect(container.querySelector('input[name="joursVendus"]')).toBeNull()
     expect(container.querySelector('input[name="tjmEuros"]')).toBeNull()
+  })
+
+  it('laisse modifier le TJM d une prestation reprise d un projet Dolibarr', () => {
+    // Une tâche Dolibarr ne porte aucun prix : la reprise pose un TJM à zéro.
+    // Le figer avec les jours vendus le rendait impossible à corriger.
+    const { container } = rendre(DEPUIS_PROJET)
+    expect(screen.getByLabelText('Jours vendus')).toHaveProperty('readOnly', true)
+    expect(container.querySelector('input[name="joursVendus"]')).toBeNull()
+    expect(screen.getByLabelText('TJM (€)')).toHaveProperty('readOnly', false)
+    expect(container.querySelector('input[name="tjmEuros"]')).not.toBeNull()
+    expect(document.body.textContent).toContain('Jours vendus repris de la projet Dolibarr')
   })
 
   it('dit en toutes lettres d où viennent ces chiffres', () => {

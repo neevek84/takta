@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ENGAGEMENT_SOURCES } from '@/core/types'
-import { engagementVerrouille, libelleChoixEngagement, libelleEngagement } from './engagement'
+import {
+  engagementVerrouille,
+  libelleChoixEngagement,
+  libelleEngagement,
+  tjmTenuParDolibarr,
+} from './engagement'
 
 describe('libelleEngagement', () => {
   it('nomme chaque source, sans trou', () => {
@@ -30,6 +35,16 @@ describe('engagementVerrouille', () => {
     for (const source of ENGAGEMENT_SOURCES.filter((s) => s !== 'MANUEL')) {
       expect(engagementVerrouille(source), source).toBe(true)
     }
+  })
+})
+
+describe('tjmTenuParDolibarr', () => {
+  it('ne fige le TJM que sous un document qui porte un prix', () => {
+    expect(tjmTenuParDolibarr('DOLIBARR_PROPALE')).toBe(true)
+    expect(tjmTenuParDolibarr('DOLIBARR_COMMANDE')).toBe(true)
+    // Une tâche de projet ne porte qu'une charge prévue, aucun prix.
+    expect(tjmTenuParDolibarr('DOLIBARR_PROJET')).toBe(false)
+    expect(tjmTenuParDolibarr('MANUEL')).toBe(false)
   })
 })
 

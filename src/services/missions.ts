@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { prisma } from '@/db/client'
-import { engagementVerrouille, libelleEngagement } from '@/core/dolibarr/engagement'
+import { engagementVerrouille, libelleEngagement, tjmTenuParDolibarr } from '@/core/dolibarr/engagement'
 // Trois chaînes, pas un import du service Dolibarr : `services/missions` ne
 // dépend pas du connecteur, et ne doit pas commencer à le faire pour afficher
 // une étiquette.
@@ -362,19 +362,23 @@ export async function updateLine(args: {
   // les deux champs à chaque soumission, y compris quand ils sont en lecture
   // seule. Comparer, plutôt que refuser toute présence, évite un refus devant
   // lequel l'utilisateur n'aurait rien changé.
+  const source = ligne.engagementSource as EngagementSource
+  // Une tâche de projet ne porte aucun prix : sous elle, seul le nombre de
+  // jours est tenu par Dolibarr, et le TJM reste une donnée locale.
+  const tjmTenu = tjmTenuParDolibarr(source)
   const toucheEngagement =
     (args.soldCentiemes !== undefined && args.soldCentiemes !== ligne.soldCentiemes) ||
-    (args.tjmCents !== undefined && args.tjmCents !== ligne.tjmCents)
+    (tjmTenu && args.tjmCents !== undefined && args.tjmCents !== ligne.tjmCents)
 
-  const source = ligne.engagementSource as EngagementSource
   if (verrouillee && toucheEngagement) {
+    const chiffres = tjmTenu ? 'Les jours vendus et le TJM' : 'Les jours vendus'
     return {
       ok: false,
       reason: 'ENGAGEMENT_EXTERNE',
       // Le document est **nommé** : « la propale » sur un engagement repris
       // d'une commande enverrait chercher au mauvais endroit.
       message:
-        `Les jours vendus et le TJM de cette prestation proviennent de la ${libelleEngagement(source)} ` +
+        `${chiffres} de cette prestation proviennent de la ${libelleEngagement(source)} ` +
         'à laquelle elle est rattachée. Modifiez-les dans Dolibarr, qui en reste maître : ' +
         'l’application ne modifie jamais un document commercial.',
     }
