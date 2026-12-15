@@ -1148,6 +1148,11 @@ describe('engagement issu d une propale', () => {
     const r = await updateLine({ userId, lineId: l.id, soldCentiemes: 800 })
     expect(r).toMatchObject({ ok: false, reason: 'ENGAGEMENT_EXTERNE' })
 
+    // Une tâche de projet ne porte aucun prix : le TJM reste local.
+    expect(await updateLine({ userId, lineId: l.id, tjmCents: 70_000 })).toEqual({ ok: true })
+    const relue = await prisma.missionLine.findUniqueOrThrow({ where: { id: l.id } })
+    expect([relue.soldCentiemes, relue.tjmCents]).toEqual([100, 70_000])
+
     await prisma.externalLink.deleteMany({ where: { provider: DOLIBARR, entityId: m.id } })
   })
 

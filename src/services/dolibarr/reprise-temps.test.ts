@@ -3,6 +3,7 @@ import { prisma } from '@/db/client'
 import { createClient } from '@/services/clients'
 import { createMission, createLine } from '@/services/missions'
 import { verifyPassword } from '@/auth-password'
+import { updateSettings } from '@/services/settings'
 import { FakeDolibarr } from './fake'
 import { DOLIBARR } from './api'
 import { LIEN_LIGNE, LIEN_TEMPS_REPRIS, LIEN_UTILISATEUR } from './liens'
@@ -36,6 +37,7 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { email: { contains: 'reprise.local' } } })
   await prisma.user.deleteMany({ where: { email: { startsWith: 'camille' } } })
   await prisma.user.deleteMany({ where: { email: 'reprise-temps@test.local' } })
+  await prisma.settings.deleteMany({})
   await prisma.$disconnect()
 })
 
@@ -238,6 +240,9 @@ describe('reprendreLesTemps', () => {
 
   // L'heure d'un autre fait foi ; l'absence vaut 9 h. Arbitrage du porteur.
   it("garde l'heure de Dolibarr quand il en porte une", async () => {
+    // L'heure se lit dans le fuseau des réglages, qui vaut par défaut celui de
+    // la machine : sans le fixer, ce test ne passait qu'à Paris.
+    await updateSettings({ timeZone: 'Europe/Paris' })
     const d = await decor()
     // 2026-07-15 05:00 GMT = 07:00 à Paris.
     seedTemps({
