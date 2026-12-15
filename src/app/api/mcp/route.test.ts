@@ -92,10 +92,14 @@ describe('accès au serveur MCP', () => {
     expect((await poster({ jsonrpc: '2.0', id: 1, method: 'ping' }, 'faux')).status).toBe(401)
   })
 
-  it('reste fermé tant que CRA_MCP_TOKEN est vide', async () => {
+  it('reste fermé tant que CRA_MCP_TOKEN est vide, et désigne la porte OAuth', async () => {
     process.env.CRA_MCP_TOKEN = ''
     try {
-      expect((await poster({ jsonrpc: '2.0', id: 1, method: 'ping' }, '')).status).toBe(503)
+      const r = await poster({ jsonrpc: '2.0', id: 1, method: 'ping' }, '')
+      expect(r.status).toBe(401)
+      expect(r.headers.get('www-authenticate')).toContain(
+        'resource_metadata="https://exemple.test/.well-known/oauth-protected-resource/api/mcp"',
+      )
     } finally {
       process.env.CRA_MCP_TOKEN = JETON
     }

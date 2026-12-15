@@ -52,6 +52,16 @@ export default function middleware(request: NextRequest, event: NextFetchEvent) 
   // `/v` seuls restent derrière l'authentification.
   if (request.nextUrl.pathname.startsWith('/v/')) return reponseClient()
 
+  // Les métadonnées OAuth du serveur MCP : lues par claude.ai, sans session,
+  // avant toute connexion. Deux documents publics par construction (RFC 8414,
+  // RFC 9728), sans aucune donnée de compte.
+  if (
+    request.nextUrl.pathname.startsWith('/.well-known/oauth-protected-resource') ||
+    request.nextUrl.pathname.startsWith('/.well-known/oauth-authorization-server')
+  ) {
+    return NextResponse.next()
+  }
+
   return protege(request, event)
 }
 

@@ -1,8 +1,11 @@
 import { timingSafeEqual } from 'node:crypto'
 import { prisma } from '@/db/client'
+import { origineDe } from './http'
+import { compteDuJeton, CHEMIN_MCP, CHEMIN_METADONNEES_RESSOURCE } from './oauth'
 
 /**
- * La porte du serveur MCP.
+ * La porte du serveur MCP. Deux clés : un jeton OAuth (claude.ai), ou le
+ * jeton fixe `CRA_MCP_TOKEN` (Claude Desktop, Claude Code).
  *
  * **Un jeton à lui, pas `CRA_API_TOKEN`.** Le jeton d'API authentifie
  * l'instance auprès d'un intégrateur (n8n lit le journal) et ne porte aucune
@@ -20,15 +23,21 @@ export type AccesMcp =
   | { ok: false; response: Response }
 
 export async function ouvrirAccesMcp(request: Request): Promise<AccesMcp> {
-  const attendu = process.env.CRA_MCP_TOKEN ?? ''
-  if (attendu === '') {
-    // Défaut sûr, comme l'API d'événements : mal configuré, c'est fermé.
-    return refus(503, "Le serveur MCP n'est pas configuré (variable d'environnement CRA_MCP_TOKEN).")
-  }
-
   const brut = request.headers.get('authorization') ?? ''
   const fourni = brut.startsWith('Bearer ') ? brut.slice('Bearer '.length) : ''
-  if (!egalATempsConstant(fourni, attendu)) return refus(401, 'Jeton invalide.')
+
+  // 1. Un jeton OAuth : claude.ai, après consentement depuis une session
+  //    Takta. Il porte son compte.
+  const compte = await compteDuJeton(fourni)
+  if (compte !== null) return { ok: true, userId: compte }
+
+  // 2. Le jeton fixe : Claude Desktop, Claude Code. Fermé tant qu'il est vide.
+  const attendu = process.env.CRA_MCP_TOKEN ?? ''
+  if (attendu === '' || !egalATempsConstant(fourni, attendu)) {
+    // Un 401 qui désigne les métadonnées : c'est ce qui lance la connexion
+    // OAuth chez claude.ai.
+    return nonAutorise(request)
+  }
 
   const email = (process.env.CRA_MCP_UTILISATEUR ?? '').trim().toLowerCase()
   if (email !== '') {
@@ -56,12 +65,28 @@ export async function ouvrirAccesMcp(request: Request): Promise<AccesMcp> {
   return { ok: true, userId: actifs[0]!.id }
 }
 
+function nonAutorise(request: Request): AccesMcp {
+  const metadonnees = `${origineDe(request)}${CHEMIN_METADONNEES_RESSOURCE}${CHEMIN_MCP}`
+  return {
+    ok: false,
+    response: Response.json(
+      { erreur: 'Jeton absent ou invalide.' },
+      {
+        status: 401,
+        headers: {
+          'WWW-Authenticate': `Bearer realm="takta", resource_metadata="${metadonnees}"`,
+        },
+      },
+    ),
+  }
+}
+
 function refus(status: number, erreur: string): AccesMcp {
   return {
     ok: false,
     response: Response.json(
       { erreur },
-      { status, headers: status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {} },
+      { status },
     ),
   }
 }

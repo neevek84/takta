@@ -37,6 +37,8 @@ model User {
   webhooks    Webhook[]
   passwordResets PasswordReset[]
   trajets        Trajet[]
+  oauthCodes     OAuthCode[]
+  oauthJetons    OAuthJeton[]
 }
 
 model PasswordReset {
@@ -694,5 +696,53 @@ model ProviderCredential {
   connectedAt     DateTime @default(now())
 
   @@unique([ownerScope, userId, provider])
+  @@index([userId])
+}
+
+/// Un client OAuth inscrit par lui-même (RFC 7591) : claude.ai, Claude Code…
+/// Public, sans secret — la preuve PKCE tient lieu de secret. Les adresses de
+/// retour sont filtrées à l'inscription (`core/oauth/redirection.ts`).
+model OAuthClient {
+  id           String   @id @default(cuid())
+  clientId     String   @unique
+  nom          String
+  /// JSON : tableau des adresses de retour admises
+  redirectUris String
+  createdAt    DateTime @default(now())
+}
+
+/// Un code d'autorisation : empreinte seule, dix minutes, consommé une fois.
+model OAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  clientId      String
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Un accès accordé à un client OAuth. Jeton d'accès court, jeton de
+/// rafraîchissement tournant : chaque rafraîchissement remplace les deux.
+/// Empreintes seules en base.
+model OAuthJeton {
+  id               String    @id @default(cuid())
+  accessHash       String    @unique
+  refreshHash      String    @unique
+  clientId         String
+  userId           String
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }

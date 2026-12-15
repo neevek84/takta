@@ -9,6 +9,7 @@ import { creerPremierAdministrateur } from '@/services/auth/comptes'
 // sait pas résoudre hors du bundler Next. `@/auth`, lui, reste inchangé.
 import { CredentialsSignin } from '@auth/core/errors'
 import { signIn } from '@/auth'
+import { retourApresConnexion } from '@/core/oauth/retour-connexion'
 
 /**
  * `signIn('credentials', { redirectTo })` lève dans les deux cas : un refus
@@ -22,9 +23,10 @@ import { signIn } from '@/auth'
 export async function login(formData: FormData): Promise<void> {
   const email = String(formData.get('email'))
   const password = String(formData.get('password'))
+  const redirectTo = retourApresConnexion(formData.get('retour') as string | null)
 
   try {
-    await signIn('credentials', { email, password, redirectTo: '/saisie' })
+    await signIn('credentials', { email, password, redirectTo })
   } catch (error) {
     if (error instanceof CredentialsSignin) {
       // Un seul message, qu'il s'agisse d'un compte inconnu ou d'un mot de
@@ -90,6 +92,8 @@ export async function creerPremierAdmin(
  * refus, lui, ne remonte pas jusqu'ici — la règle de liaison rend `null` et
  * Auth.js ramène sur l'écran de connexion.
  */
-export async function connexionGoogle(): Promise<void> {
-  await signIn('google', { redirectTo: '/saisie' })
+export async function connexionGoogle(formData?: FormData): Promise<void> {
+  await signIn('google', {
+    redirectTo: retourApresConnexion((formData?.get('retour') as string | null) ?? null),
+  })
 }
