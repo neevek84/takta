@@ -1,5 +1,5 @@
-import type { TimeEntryKind } from '../types'
-import { centiemesParFacteur, type MinutesAuFacteur } from '../time/units'
+import type { DisplayUnit, TimeEntryKind } from '../types'
+import { centiemesParFacteur, formatQuantity, type MinutesAuFacteur } from '../time/units'
 import { frenchHolidays } from '../calendar/holidays-fr'
 import {
   cumulerEngagements,
@@ -18,13 +18,21 @@ export interface CraJour {
   /** 'YYYY-MM-DD' */
   date: string
   centiemes: number
+  /**
+   * Comment ce temps a été saisi, quand ce n'est pas une journée entière :
+   * « ½ AM », « ½ PM » ou des heures, « 3h30 ».
+   *
+   * Absent d'une journée pleine, et des documents figés avant que ce champ
+   * n'existe : un lecteur ne doit jamais le supposer présent.
+   */
+  saisie?: string
 }
 
 export interface CraLigne {
   label: string
   /** uniquement les jours servis, dans l'ordre chronologique */
   jours: CraJour[]
-  /** somme exacte des cellules ci-dessus */
+  /** le temps exact de la ligne, et aussi la somme des cellules ci-dessus */
   totalCentiemes: number
   /**
    * Où en est la prestation de son enveloppe vendue, **toutes périodes
@@ -77,7 +85,12 @@ export interface CraDocumentInput {
   signataireNom: string
   signataireEmail: string
   /** les prestations de la mission, dans l'ordre d'affichage voulu */
-  lignes: ReadonlyArray<{ id: string; label: string; soldCentiemes: number }>
+  lignes: ReadonlyArray<{
+    id: string
+    label: string
+    soldCentiemes: number
+    displayUnit: DisplayUnit
+  }>
   /**
    * Les mois dont le CRA est **validé** par le client, en 'YYYY-MM'. Tout le
    * réalisé qui n'y tombe pas est « en validation » — le mois du présent
@@ -99,6 +112,9 @@ export interface CraDocumentInput {
     minutes: number
     /** facteur figé à l'écriture de la saisie */
     minutesParJour: number
+    /** début et fin du bloc, minutes depuis minuit, figés eux aussi */
+    startMinute: number
+    endMinute: number
     kind: TimeEntryKind
   }>
 }
@@ -155,6 +171,81 @@ export function formatJours(centiemes: number): string {
   return (centiemes / 100).toFixed(2).replace('.', ',')
 }
 
+/** Une saisie réalisée, telle qu'une cellule du tableau la reçoit. */
+interface SaisieDeCellule extends MinutesAuFacteur {
+  startMinute: number
+  endMinute: number
+}
+
+/** Midi : même frontière que le planning et le calendrier. */
+const MIDI = 12 * 60
+
+/**
+ * Comment une cellule a été saisie, ou `undefined` pour une journée entière.
+ *
+ * Une prestation vendue à l'heure dit toujours ses heures. Ailleurs, une
+ * demi-journée ne se dit « AM » ou « PM » que si **toutes** ses saisies sont
+ * du même côté de midi ; un bloc de nuit n'est d'aucun côté.
+ */
+function libelleSaisie(
+  saisies: readonly SaisieDeCellule[],
+  displayUnit: DisplayUnit,
+): string | undefined {
+  const minutes = saisies.reduce((somme, s) => somme + s.minutes, 0)
+  const heures = formatQuantity(minutes, 'HEURE', 0)
+  if (displayUnit === 'HEURE') return heures
+
+  const parts = saisies.reduce((somme, s) => somme + s.minutes / s.minutesParJour, 0)
+  if (parts === 1) return undefined
+  if (parts === 0.5 && saisies.every((s) => s.endMinute > s.startMinute)) {
+    if (saisies.every((s) => s.startMinute < MIDI)) return '½ AM'
+    if (saisies.every((s) => s.startMinute >= MIDI)) return '½ PM'
+  }
+  return heures
+}
+
+/**
+ * Répartit le total d'une ligne entre ses cellules, au centième.
+ *
+ * Deux exigences se contredisent dès qu'une saisie ne tombe pas juste : le
+ * total doit être le temps réellement passé, et le client qui additionne les
+ * cases doit retrouver ce total. Arrondir chaque case séparément sacrifiait la
+ * première — 12 heures en cinq fois s'imprimaient « 1,51 » en tête et « 1,50 »
+ * dans l'engagement, sur la même page. On arrondit donc tout vers le bas, puis
+ * on rend les centièmes manquants aux cases qui en ont perdu le plus. Quand
+ * les arrondis tombent d'accord, chaque case garde sa valeur habituelle.
+ */
+function repartirCentiemes(
+  cellules: ReadonlyArray<readonly MinutesAuFacteur[]>,
+  total: number,
+): number[] {
+  const exacts = cellules.map((saisies) =>
+    saisies.reduce(
+      (somme, s) => (s.minutesParJour <= 0 ? somme : somme + (s.minutes / s.minutesParJour) * 100),
+      0,
+    ),
+  )
+  // Le millionième de centième absorbe le bruit des flottants : sans lui, 100
+  // pourrait valoir 99,999… et perdre un centième entier.
+  const parts = exacts.map((exact) => Math.floor(exact + 1e-6))
+  const restes = exacts.map((exact, i) => Math.round((exact - parts[i]!) * 1e6))
+  let ecart = total - parts.reduce((somme, p) => somme + p, 0)
+
+  const ordre = restes.map((_, i) => i).sort((a, b) => restes[b]! - restes[a]! || a - b)
+  for (let rang = 0; ecart > 0 && ordre.length > 0; rang++, ecart--) {
+    parts[ordre[rang % ordre.length]!]! += 1
+  }
+  // Plusieurs facteurs dans une même case peuvent arrondir le total sous la
+  // somme des planchers : on reprend alors là où le reste est le plus faible.
+  for (const i of [...ordre].reverse()) {
+    if (ecart >= 0) break
+    if (parts[i]! <= 0) continue
+    parts[i]! -= 1
+    ecart++
+  }
+  return parts
+}
+
 /** Les trois seaux d'engagement d'une prestation, avant conversion. */
 interface SeauxDEngagement {
   valide: MinutesAuFacteur[]
@@ -167,7 +258,7 @@ export function buildCraDocument(input: CraDocumentInput): CraDocument {
   const moisValides = new Set(input.moisValides)
 
   // (ligne, jour) -> les saisies de la cellule, chacune avec son facteur
-  const cellules = new Map<string, MinutesAuFacteur[]>()
+  const cellules = new Map<string, SaisieDeCellule[]>()
   // ligne -> ses saisies de toutes les périodes, rangées par état
   const seaux = new Map<string, SeauxDEngagement>()
   for (const ligne of input.lignes) {
@@ -192,7 +283,11 @@ export function buildCraDocument(input: CraDocumentInput): CraDocument {
 
     const cle = `${saisie.lineId}|${saisie.date}`
     const deLaCellule = cellules.get(cle) ?? []
-    deLaCellule.push(quantite)
+    deLaCellule.push({
+      ...quantite,
+      startMinute: saisie.startMinute,
+      endMinute: saisie.endMinute,
+    })
     cellules.set(cle, deLaCellule)
   }
 
@@ -215,24 +310,23 @@ export function buildCraDocument(input: CraDocumentInput): CraDocument {
   const lignes: CraLigne[] = []
 
   for (const ligne of input.lignes) {
-    const jours: CraJour[] = []
-    let total = 0
+    const servies = dates.flatMap((date) => {
+      const saisies = cellules.get(`${ligne.id}|${date}`)
+      return saisies === undefined ? [] : [{ date, saisies }]
+    })
+    // Point de passage unique du domaine : « cumuler les minutes, convertir
+    // une fois », groupe de facteur par groupe de facteur, et sur **toute** la
+    // ligne : c'est ce que fait l'engagement imprimé plus bas sur la page.
+    const total = centiemesParFacteur(servies.flatMap((c) => c.saisies))
+    const parts = repartirCentiemes(servies.map((c) => c.saisies), total)
 
-    for (const date of dates) {
-      const deLaCellule = cellules.get(`${ligne.id}|${date}`)
-      if (deLaCellule === undefined) continue
-      // Point de passage unique du domaine : « cumuler les minutes, convertir
-      // une fois », mais groupe de facteur par groupe de facteur. Le
-      // réécrire ici, c'est se tromper une sixième fois.
-      const centiemes = centiemesParFacteur(deLaCellule)
-      if (centiemes === 0) continue
-      jours.push({ date, centiemes })
-      // Le total est la somme des cellules **imprimées**, jamais une
-      // reconversion : sinon le client additionne les cases du tableau et
-      // trouve autre chose que le total, ce qui suffit à faire contester le
-      // document.
-      total += centiemes
-    }
+    const jours: CraJour[] = []
+    servies.forEach(({ date, saisies }, i) => {
+      const centiemes = parts[i]!
+      if (centiemes === 0) return
+      const saisie = libelleSaisie(saisies, ligne.displayUnit)
+      jours.push({ date, centiemes, ...(saisie !== undefined && { saisie }) })
+    })
 
     if (jours.length === 0) continue
     lignes.push({

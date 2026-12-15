@@ -19,13 +19,20 @@ function saisie(
   lineId: string,
   date: string,
   minutes: number,
-  extra: { minutesParJour?: number; kind?: 'REALISE' | 'PREVISIONNEL' } = {},
+  extra: {
+    minutesParJour?: number
+    kind?: 'REALISE' | 'PREVISIONNEL'
+    debut?: number
+    fin?: number
+  } = {},
 ) {
   return {
     lineId,
     date,
     minutes,
     minutesParJour: extra.minutesParJour ?? 480,
+    startMinute: extra.debut ?? 540,
+    endMinute: extra.fin ?? (extra.debut ?? 540) + minutes,
     kind: extra.kind ?? ('REALISE' as const),
   }
 }
@@ -38,7 +45,7 @@ function entree(partiel: Partial<CraDocumentInput> = {}): CraDocumentInput {
     mois: '2026-06',
     signataireNom: 'Claire Martin',
     signataireEmail: 'claire.martin@acme.test',
-    lignes: [{ id: 'l1', label: 'Consultant ITSM 30j', soldCentiemes: 3000 }],
+    lignes: [{ id: 'l1', label: 'Consultant ITSM 30j', soldCentiemes: 3000, displayUnit: 'JOUR' as const }],
     moisValides: [],
     entries: [saisie('l1', '2026-06-01', 480)],
     ...partiel,
@@ -94,8 +101,8 @@ describe('buildCraDocument', () => {
     const doc = buildCraDocument(
       entree({
         lignes: [
-          { id: 'l1', label: 'Jour', soldCentiemes: 3000 },
-          { id: 'l2', label: 'Nuit', soldCentiemes: 3000 },
+          { id: 'l1', label: 'Jour', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
+          { id: 'l2', label: 'Nuit', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
         ],
         entries: [
           saisie('l1', '2026-06-01', 480),
@@ -106,7 +113,7 @@ describe('buildCraDocument', () => {
     )
 
     expect(doc.lignes.map((l) => l.label)).toEqual(['Jour', 'Nuit'])
-    expect(doc.lignes[0]!.jours).toEqual([
+    expect(doc.lignes[0]!.jours).toMatchObject([
       { date: '2026-06-01', centiemes: 100 },
       { date: '2026-06-02', centiemes: 50 },
     ])
@@ -122,7 +129,7 @@ describe('buildCraDocument', () => {
         ],
       }),
     )
-    expect(doc.lignes[0]!.jours).toEqual([{ date: '2026-06-01', centiemes: 100 }])
+    expect(doc.lignes[0]!.jours).toMatchObject([{ date: '2026-06-01', centiemes: 100 }])
     expect(doc.totalCentiemes).toBe(100)
   })
 
@@ -132,7 +139,7 @@ describe('buildCraDocument', () => {
     const doc = buildCraDocument(
       entree({ entries: [saisie('l1', '2026-06-01', 60), saisie('l1', '2026-06-01', 60)] }),
     )
-    expect(doc.lignes[0]!.jours).toEqual([{ date: '2026-06-01', centiemes: 25 }])
+    expect(doc.lignes[0]!.jours).toMatchObject([{ date: '2026-06-01', centiemes: 25 }])
   })
 
   it('ne cumule jamais des minutes de facteurs différents', () => {
@@ -146,7 +153,7 @@ describe('buildCraDocument', () => {
         ],
       }),
     )
-    expect(doc.lignes[0]!.jours).toEqual([{ date: '2026-06-01', centiemes: 200 }])
+    expect(doc.lignes[0]!.jours).toMatchObject([{ date: '2026-06-01', centiemes: 200 }])
   })
 
   it('lit chaque saisie au facteur figé à son écriture, jamais à un réglage courant', () => {
@@ -158,14 +165,14 @@ describe('buildCraDocument', () => {
     const gele = buildCraDocument(
       entree({ entries: [saisie('l1', '2026-06-01', 420, { minutesParJour: 420 })] }),
     )
-    expect(gele.lignes[0]!.jours).toEqual([{ date: '2026-06-01', centiemes: 100 }])
+    expect(gele.lignes[0]!.jours).toMatchObject([{ date: '2026-06-01', centiemes: 100 }])
 
     // Les mêmes minutes écrites sous une journée de 480 n'en font que 88 : la
     // valeur suit le facteur de la saisie, et rien d'autre.
     const autre = buildCraDocument(
       entree({ entries: [saisie('l1', '2026-06-01', 420, { minutesParJour: 480 })] }),
     )
-    expect(autre.lignes[0]!.jours).toEqual([{ date: '2026-06-01', centiemes: 88 }])
+    expect(autre.lignes[0]!.jours).toMatchObject([{ date: '2026-06-01', centiemes: 88 }])
   })
 
   it('ne laisse pas un facteur inexploitable atteindre le document', () => {
@@ -179,7 +186,9 @@ describe('buildCraDocument', () => {
     expect(doc.totalCentiemes).toBe(0)
   })
 
-  it('fait du total d une ligne la somme exacte des cellules imprimées', () => {
+  it('fait du total d une ligne le temps exact, et la somme des cellules imprimées', () => {
+    // Trois fois une heure sur huit : 37,5 centièmes. Arrondir chaque case
+    // séparément donnait 13 + 13 + 13 = 39, un centième de trop.
     const doc = buildCraDocument(
       entree({
         entries: [
@@ -190,16 +199,87 @@ describe('buildCraDocument', () => {
       }),
     )
     const cellules = doc.lignes[0]!.jours.map((j) => j.centiemes)
-    expect(cellules).toEqual([13, 13, 13])
-    expect(doc.lignes[0]!.totalCentiemes).toBe(39)
+    expect(cellules).toEqual([13, 13, 12])
+    expect(doc.lignes[0]!.totalCentiemes).toBe(38)
+  })
+
+  it.each([
+    { minutesParJour: 480, minutes: [60, 90, 150, 210, 210] },
+    { minutesParJour: 420, minutes: [60, 60, 120, 180, 240, 300] },
+    { minutesParJour: 450, minutes: [20, 20, 20, 20, 20, 20, 20, 20] },
+  ])('imprime le même total en tête et dans l engagement ($minutesParJour min/jour)', (cas) => {
+    const doc = buildCraDocument(
+      entree({
+        entries: cas.minutes.map((m, i) =>
+          saisie('l1', `2026-06-0${i + 1}`, m, { minutesParJour: cas.minutesParJour }),
+        ),
+      }),
+    )
+    const ligne = doc.lignes[0]!
+    expect(doc.totalCentiemes).toBe(doc.engagementMission.consommeCentiemes)
+    expect(ligne.jours.reduce((somme, j) => somme + j.centiemes, 0)).toBe(ligne.totalCentiemes)
+    // Une case ne s'écarte jamais d'un centième entier de sa valeur exacte.
+    ligne.jours.forEach((j, i) => {
+      const exact = (cas.minutes[i]! / cas.minutesParJour) * 100
+      expect(Math.abs(j.centiemes - exact)).toBeLessThan(1)
+    })
+  })
+
+  it('tient le total quand plusieurs facteurs se mêlent dans la ligne', () => {
+    const entries = Array.from({ length: 12 }, (_, i) =>
+      saisie('l1', `2026-06-${String(Math.floor(i / 3) + 1).padStart(2, '0')}`, 50 + i, {
+        minutesParJour: [420, 450, 480][i % 3]!,
+      }),
+    )
+    const doc = buildCraDocument(entree({ entries }))
+    const ligne = doc.lignes[0]!
+    expect(ligne.jours.reduce((somme, j) => somme + j.centiemes, 0)).toBe(ligne.totalCentiemes)
+    expect(doc.totalCentiemes).toBe(doc.engagementMission.consommeCentiemes)
+  })
+
+  describe('la façon dont le temps a été saisi', () => {
+    const saisieDu = (
+      entries: CraDocumentInput['entries'],
+      displayUnit: 'JOUR' | 'DEMI_JOUR' | 'HEURE' = 'JOUR',
+    ) =>
+      buildCraDocument(
+        entree({ lignes: [{ id: 'l1', label: 'L', soldCentiemes: 3000, displayUnit }], entries }),
+      ).lignes[0]!.jours[0]!.saisie
+
+    it('ne dit rien d une journée entière', () => {
+      expect(saisieDu([saisie('l1', '2026-06-01', 480)])).toBeUndefined()
+    })
+
+    it('distingue le matin de l après-midi', () => {
+      expect(saisieDu([saisie('l1', '2026-06-01', 240, { debut: 540 })])).toBe('½ AM')
+      expect(saisieDu([saisie('l1', '2026-06-01', 240, { debut: 840 })])).toBe('½ PM')
+    })
+
+    it('donne les heures d une demi-journée à cheval sur midi, ou de nuit', () => {
+      const aCheval = [
+        saisie('l1', '2026-06-01', 120, { debut: 540 }),
+        saisie('l1', '2026-06-01', 120, { debut: 840 }),
+      ]
+      expect(saisieDu(aCheval)).toBe('4h')
+      expect(saisieDu([saisie('l1', '2026-06-01', 240, { debut: 1320, fin: 120 })])).toBe('4h')
+    })
+
+    it('donne les heures d une durée libre', () => {
+      expect(saisieDu([saisie('l1', '2026-06-01', 210)])).toBe('3h30')
+    })
+
+    it('donne toujours les heures d une prestation vendue à l heure', () => {
+      expect(saisieDu([saisie('l1', '2026-06-01', 480)], 'HEURE')).toBe('8h')
+      expect(saisieDu([saisie('l1', '2026-06-01', 240)], 'HEURE')).toBe('4h')
+    })
   })
 
   it('fait du total général la somme des totaux de ligne', () => {
     const doc = buildCraDocument(
       entree({
         lignes: [
-          { id: 'l1', label: 'Jour', soldCentiemes: 3000 },
-          { id: 'l2', label: 'Nuit', soldCentiemes: 3000 },
+          { id: 'l1', label: 'Jour', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
+          { id: 'l2', label: 'Nuit', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
         ],
         entries: [saisie('l1', '2026-06-01', 480), saisie('l2', '2026-06-02', 240)],
       }),
@@ -211,8 +291,8 @@ describe('buildCraDocument', () => {
     const doc = buildCraDocument(
       entree({
         lignes: [
-          { id: 'l1', label: 'Jour', soldCentiemes: 3000 },
-          { id: 'l2', label: 'Jamais servie', soldCentiemes: 3000 },
+          { id: 'l1', label: 'Jour', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
+          { id: 'l2', label: 'Jamais servie', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
         ],
         entries: [saisie('l1', '2026-06-01', 480)],
       }),
@@ -326,7 +406,7 @@ describe('les fériés du mois', () => {
 
 describe('l engagement des prestations', () => {
   const troisMois = {
-    lignes: [{ id: 'l1', label: 'Consultant', soldCentiemes: 3000 }],
+    lignes: [{ id: 'l1', label: 'Consultant', soldCentiemes: 3000, displayUnit: 'JOUR' as const }],
     mois: '2026-06',
     moisValides: ['2026-04', '2026-05'],
     entries: [
@@ -378,8 +458,8 @@ describe('l engagement des prestations', () => {
       entree({
         ...troisMois,
         lignes: [
-          { id: 'l1', label: 'Consultant', soldCentiemes: 3000 },
-          { id: 'l2', label: 'Astreinte', soldCentiemes: 1000 },
+          { id: 'l1', label: 'Consultant', soldCentiemes: 3000, displayUnit: 'JOUR' as const },
+          { id: 'l2', label: 'Astreinte', soldCentiemes: 1000, displayUnit: 'JOUR' as const },
         ],
       }),
     )
