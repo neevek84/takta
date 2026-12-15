@@ -8,6 +8,7 @@ import { transitionCra, updateInvoiceTracking } from '@/services/cra'
 import { sendCraForSignature } from '@/services/signature/send'
 import { refreshSignatureStatus } from '@/services/signature/refresh'
 import { annulerEnvoi } from '@/services/signature/annuler'
+import { deposerPdfSigne } from '@/services/signature/depot-manuel'
 import { nouveauLienManuel } from '@/services/signature/lien-client'
 import { estTransitionManuelle, type CraTransition } from '@/core/cra/state-machine'
 import { headers } from 'next/headers'
@@ -116,4 +117,23 @@ export async function copierLienClient(
   const craId = String(formData.get('craId'))
   const r = await nouveauLienManuel(user.id, craId, await origineDeLaRequete())
   return r.ok ? { url: r.url } : { erreur: 'Aucun envoi en attente de signature sur ce CRA.' }
+}
+
+/**
+ * Le mode manuel : dépose le PDF signé par un autre moyen. Un CRA envoyé est
+ * validé ; un CRA déjà validé à la main reçoit seulement son archive.
+ */
+export async function deposerPdfSigneAction(formData: FormData): Promise<void> {
+  const user = await requireUser()
+  const craId = String(formData.get('craId'))
+  const fichier = formData.get('pdfSigne')
+  const octets =
+    fichier instanceof File ? new Uint8Array(await fichier.arrayBuffer()) : new Uint8Array()
+  const r = await deposerPdfSigne(user.id, craId, octets)
+  if (r.ok) await annoncer(r.valide ? 'PDF signé déposé : CRA validé.' : 'PDF signé déposé.')
+
+  revalidatePath('/cra')
+  revalidatePath(`/cra/${craId}`)
+  revalidatePath('/saisie')
+  retour(craId, r.ok ? undefined : `DEPOT_${r.raison}`)
 }

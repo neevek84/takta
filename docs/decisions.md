@@ -116,6 +116,11 @@ des utilisateurs, et se ferait oublier une fois sur deux.
 - **Client OAuth Google existant**, réutilisable pour le calendrier en y ajoutant
   le scope. Pas de nouveau projet Google Cloud à créer.
 - **Documenso auto-hébergé** pour la signature électronique.
+  Depuis décembre 2026, Documenso n'est qu'un **adaptateur** d'un catalogue
+  d'outils de signature (`src/services/signature/catalogue.ts`) : un outil par
+  instance, cadre embarqué si l'outil l'accepte sinon nouvel onglet, adaptateurs
+  ajoutés par contribution au dépôt (jamais de greffon chargé à chaud), et un
+  **mode manuel** — le PDF signé par tout autre moyen se dépose sur le CRA.
 - **n8n** disponible : **consommateur** de l'API d'événements, jamais une
   dépendance. Si n8n s'arrête, l'application ne s'en aperçoit pas.
 - **Identité de marque**, relevée sur `kreativpm.fr` : crème `#FAF5ED`, encre

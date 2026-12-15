@@ -22,6 +22,7 @@ import {
   envoyerPourSignature,
   moveCra,
   rafraichirSignature,
+  deposerPdfSigneAction,
   saveTracking,
 } from './actions'
 
@@ -54,6 +55,14 @@ const ERREURS: Record<string, string> = {
   ANNULATION_TRANSITION_IMPOSSIBLE: 'Seul un CRA envoyé peut être retiré.',
   ANNULATION_CONNECTEUR_EN_ECHEC:
     'L’outil de signature n’a pas pu retirer le document. Le CRA reste envoyé : le client peut encore le signer.',
+  DEPOT_CRA_INTROUVABLE: 'CRA introuvable.',
+  DEPOT_ETAT_INCOMPATIBLE: 'Le PDF signé se dépose sur un CRA envoyé, ou validé sans archive.',
+  DEPOT_SIGNATURE_EN_COURS:
+    'Une signature est en cours chez l’outil de signature. Annulez l’envoi avant de déposer un PDF signé autrement.',
+  DEPOT_DEJA_ARCHIVE: 'Ce CRA a déjà son PDF signé archivé ; il n’est jamais remplacé.',
+  DEPOT_FICHIER_VIDE: 'Choisissez le PDF signé à déposer.',
+  DEPOT_FICHIER_TROP_GROS: 'Le fichier dépasse 10 Mo.',
+  DEPOT_PAS_UN_PDF: 'Le fichier déposé n’est pas un PDF.',
 }
 
 const LABELS: Record<CraTransition, string> = {
@@ -255,6 +264,36 @@ export default async function CraDetailPage({
             </form>
           )}
         </div>
+
+        {/* Le mode manuel : le PDF signé par un autre moyen (outil hors
+            catalogue, signature scannée). Proposé tant qu'aucune signature
+            n'est en cours chez un outil et qu'aucune archive n'existe. */}
+        {(cra.status === 'ENVOYE' || cra.status === 'VALIDE') &&
+          cra.signature?.status !== 'EN_ATTENTE' &&
+          cra.signature?.archive !== true && (
+            <form
+              action={deposerPdfSigneAction}
+              className="mb-4 flex flex-wrap items-end gap-2 rounded-md border border-rule p-3"
+            >
+              <input type="hidden" name="craId" value={cra.id} />
+              <label className="flex flex-col gap-1 text-sm text-ink">
+                PDF signé par un autre moyen
+                <input
+                  type="file"
+                  name="pdfSigne"
+                  accept="application/pdf,.pdf"
+                  required
+                  className="text-sm"
+                />
+              </label>
+              <Button>
+                {cra.status === 'ENVOYE' ? 'Déposer et valider le CRA' : 'Déposer le PDF signé'}
+              </Button>
+              <p className="w-full text-xs text-muted">
+                Pour un CRA signé hors de Takta. Le PDF est archivé tel quel, 10 Mo au plus.
+              </p>
+            </form>
+          )}
 
         {cra.status === 'ENVOYE' && cra.signature?.status === 'EN_ATTENTE' && (
           <div className="mb-4">
