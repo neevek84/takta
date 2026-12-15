@@ -69,7 +69,7 @@ export function FiltreEtats({
               'touch-target inline-flex items-center gap-2 rounded-full border px-3 text-sm font-medium',
               'transition-colors duration-150',
               actif
-                ? 'border-ink bg-ink text-on-dark hover:bg-ink-deep'
+                ? 'border-ink-deep bg-ink-deep text-on-dark'
                 : 'border-rule bg-surface text-muted hover:text-ink',
             )}
           >
