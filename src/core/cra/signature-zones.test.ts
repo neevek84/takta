@@ -14,6 +14,7 @@ function document(nbLignes: number) {
     id: `l${i}`,
     label: `Prestation ${i}`,
     soldCentiemes: 1000,
+    displayUnit: 'JOUR' as const,
   }))
   return buildCraDocument({
     emetteur: { nom: 'Émetteur', adresse: 'Adresse', siret: '000', email: 'e@exemple.test' },
@@ -29,6 +30,8 @@ function document(nbLignes: number) {
       date: '2026-08-03',
       minutes: 420,
       minutesParJour: 420,
+      startMinute: 540,
+      endMinute: 960,
       kind: 'REALISE' as const,
     })),
   })

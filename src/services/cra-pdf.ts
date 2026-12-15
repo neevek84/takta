@@ -4,7 +4,7 @@ import { buildCraDocument, type CraDocument } from '@/core/cra/document'
 import { layoutCraDocument } from '@/core/cra/layout'
 import { zonesSignature } from '@/core/cra/signature-zones'
 import type { SignatureChamp } from '@/core/signature/connector'
-import type { TimeEntryKind } from '@/core/types'
+import type { DisplayUnit, TimeEntryKind } from '@/core/types'
 import { readSettingsRow } from './settings'
 import { couvreLaLigne, libelleDuCra, TOUTE_LA_MISSION } from '@/core/cra/perimetre'
 
@@ -144,7 +144,7 @@ export async function buildCraPdf(userId: string, craId: string): Promise<CraPdf
       ...(contexte.lineId === TOUTE_LA_MISSION ? {} : { id: contexte.lineId }),
     },
     orderBy: [{ position: 'asc' }, { id: 'asc' }],
-    select: { id: true, label: true, soldCentiemes: true },
+    select: { id: true, label: true, soldCentiemes: true, displayUnit: true },
   })
 
   // **Toutes les périodes**, et non le seul mois du document : le bloc
@@ -155,7 +155,15 @@ export async function buildCraPdf(userId: string, craId: string): Promise<CraPdf
   const saisies = await prisma.timeEntry.findMany({
     where: { userId, lineId: { in: lignes.map((l) => l.id) } },
     orderBy: { date: 'asc' },
-    select: { lineId: true, date: true, minutes: true, minutesParJour: true, kind: true },
+    select: {
+      lineId: true,
+      date: true,
+      minutes: true,
+      minutesParJour: true,
+      startMinute: true,
+      endMinute: true,
+      kind: true,
+    },
   })
 
   // Les mois que le client a déjà validés. Tout le reste du réalisé est « en
@@ -184,7 +192,7 @@ export async function buildCraPdf(userId: string, craId: string): Promise<CraPdf
     mois: contexte.mois,
     signataireNom: contexte.signataireNom,
     signataireEmail: contexte.signataireEmail,
-    lignes,
+    lignes: lignes.map((l) => ({ ...l, displayUnit: l.displayUnit as DisplayUnit })),
     moisValides,
     // Chaque saisie part avec **son** facteur figé à l'écriture. Reconvertir
     // ici depuis le réglage courant ferait changer un CRA validé sans qu'aucune
@@ -194,6 +202,8 @@ export async function buildCraPdf(userId: string, craId: string): Promise<CraPdf
       date: s.date.toISOString().slice(0, 10),
       minutes: s.minutes,
       minutesParJour: s.minutesParJour,
+      startMinute: s.startMinute,
+      endMinute: s.endMinute,
       kind: s.kind as TimeEntryKind,
     })),
   })

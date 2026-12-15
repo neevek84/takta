@@ -455,9 +455,34 @@ describe('CellForm — pause déjeuner', () => {
     expect(casePause().checked).toBe(false)
   })
 
-  it('refuse une pause qui ne tombe pas entre le début et la fin', () => {
+  it('écarte d elle-même la pause proposée quand le bloc ne la contient pas', () => {
+    // 14 h → 16 h : la pause cochée d'office retirait une heure au bloc, puis
+    // bloquait son enregistrement.
+    const { onSubmit } = renderForm({ line: ligneSept, pauseReglage: DEJEUNER })
+    fireEvent.change(debut(), { target: { value: '14:00' } })
+    fireEvent.change(fin(), { target: { value: '16:00' } })
+    expect(casePause().checked).toBe(false)
+    expect(dureeCalculee()).toContain('2h')
+    enregistrer()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    const envoi = onSubmit.mock.calls[0]![0]
+    expect(envoi).toMatchObject({ minutes: 120, startMinute: 840, endMinute: 960 })
+    expect(envoi.pause).toBeUndefined()
+  })
+
+  it('repropose la pause quand le bloc la contient de nouveau', () => {
+    renderForm({ line: ligneSept, pauseReglage: DEJEUNER })
+    fireEvent.change(fin(), { target: { value: '12:00' } })
+    expect(casePause().checked).toBe(false)
+    fireEvent.change(fin(), { target: { value: '17:00' } })
+    expect(casePause().checked).toBe(true)
+    expect(dureeCalculee()).toContain('7h')
+  })
+
+  it('refuse une pause cochée à la main hors du bloc', () => {
     const { onSubmit } = renderForm({ line: ligneSept, pauseReglage: DEJEUNER })
     fireEvent.change(fin(), { target: { value: '12:00' } })
+    fireEvent.click(casePause())
     enregistrer()
     expect(screen.getByRole('alert').textContent).toBe('La pause doit tomber entre le début et la fin.')
     expect(onSubmit).not.toHaveBeenCalled()
