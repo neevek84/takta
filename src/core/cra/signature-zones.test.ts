@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderPdf, type PdfPage } from '../pdf/writer'
+import { largeurApprox, renderPdf, type PdfPage } from '../pdf/writer'
 import { buildCraDocument } from './document'
 import { layoutCraDocument } from './layout'
 import {
@@ -93,9 +93,12 @@ describe('zonesSignature', () => {
     ] as const) {
       const legende = derniere.texts.find((t) => t.text === intitule)
       expect(legende, intitule).toBeDefined()
-      // L'origine PDF est en bas : le haut du champ doit rester **sous** la
-      // ligne de base de son intitulé.
-      expect(zone.y + zone.hauteur, intitule).toBeLessThanOrEqual(legende!.y)
+      // Le champ ne couvre pas son intitulé : soit il est dessous (l'origine
+      // PDF est en bas, son haut reste sous la ligne de base de l'intitulé),
+      // soit il est à côté, à droite de la fin du mot.
+      const dessous = zone.y + zone.hauteur <= legende!.y
+      const aCote = zone.x >= legende!.x + largeurApprox(intitule, legende!.size)
+      expect(dessous || aCote, intitule).toBe(true)
     }
   })
 

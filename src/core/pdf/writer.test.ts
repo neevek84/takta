@@ -255,7 +255,7 @@ describe('la couleur du texte et des traits', () => {
       ]),
     )
     expect(brut).toContain('0.498 0.173 0.09 rg')
-    expect(brut).toContain('0 0 0 rg\nBT /F1 8 Tf 0 20 Td (defaut)')
+    expect(brut).toContain('0 0 0 rg\nBT /F1 8 Tf 0 Tr 0 20 Td (defaut)')
   })
 
   it('accepte un trait tireté et coloré', () => {
@@ -295,5 +295,24 @@ describe('le format de page', () => {
     )
     expect(brut).toContain('/MediaBox [0 0 595 842]')
     expect(brut).toContain('/MediaBox [0 0 842 595]')
+  })
+})
+
+describe('renderPdf — texte invisible', () => {
+  // Le mode de rendu (`Tr`) appartient à l'état graphique et survit à `ET` :
+  // un texte posé après une ancre invisible doit remettre `0 Tr` lui-même.
+  it('repeint le texte qui suit une ancre invisible', () => {
+    const page: PdfPage = {
+      texts: [
+        { x: 40, y: 700, size: 1, text: '[[ancre]]', invisible: true },
+        { x: 40, y: 680, size: 10, text: 'Visible' },
+      ],
+      lines: [],
+    }
+    const octets = enLatin1(renderPdf([page]))
+    const ancre = octets.indexOf('3 Tr')
+    const visible = octets.indexOf('(Visible)')
+    expect(ancre).toBeGreaterThan(-1)
+    expect(octets.slice(ancre, visible)).toContain('0 Tr')
   })
 })
