@@ -7,7 +7,7 @@ import {
   type PdfRect,
   type PdfText,
 } from '../pdf/writer'
-import { THEME_ENCRE_CLAIR } from '../theme/tokens'
+import { THEME_ATELIER_CLAIR } from '../theme/tokens'
 import { joursDuMois } from '../cra/document'
 import { dateFr } from './periode'
 import { joursLisibles, type PlanningDocument, type PlanningJour } from './document'
@@ -24,7 +24,7 @@ import { joursLisibles, type PlanningDocument, type PlanningJour } from './docum
  * moment de poser l'objet, comme dans `core/cra/layout.ts`.
  */
 
-const T = THEME_ENCRE_CLAIR
+const T = THEME_ATELIER_CLAIR
 
 const LARGEUR = A4_PAYSAGE_WIDTH_PT
 const HAUTEUR = A4_PAYSAGE_HEIGHT_PT

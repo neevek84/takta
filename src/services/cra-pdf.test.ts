@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
 import { prisma } from '@/db/client'
 import { extraireTextes } from '@/core/pdf/writer'
-import { formatJours } from '@/core/cra/document'
+import { formatJoursCourt } from '@/core/cra/document'
 import { createClient } from './clients'
 import { createMission, createLine } from './missions'
 import { saveEntry } from './time-entries'
@@ -146,7 +146,7 @@ describe('buildCraPdf', () => {
     expect(imprime).toContain('KREATIV PROJECT MANAGEMENT')
     expect(imprime).toContain('PDF client')
     expect(imprime).toContain('Consultant ITSM')
-    expect(imprime).toContain('juin 2026')
+    expect(imprime).toContain('Juin 2026')
   })
 
   it('détaille chaque prestation jour par jour', async () => {
@@ -161,7 +161,7 @@ describe('buildCraPdf', () => {
     // jour : « lun. 01 » ne tient pas dans une case de vingt points.
     expect(imprime).toContain('1')
     expect(imprime).toContain('30')
-    expect(imprime).toContain(formatJours(50))
+    expect(imprime).toContain(formatJoursCourt(50))
     expect(imprime.join(' | ')).toContain('TOTAL DU MOIS')
   })
 

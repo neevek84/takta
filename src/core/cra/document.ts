@@ -171,6 +171,16 @@ export function formatJours(centiemes: number): string {
   return (centiemes / 100).toFixed(2).replace('.', ',')
 }
 
+/**
+ * La même quantité, sans les zéros qui n'apprennent rien : « 1 » et non
+ * « 1,00 », « 0,5 » et non « 0,50 », « 0,25 » tel quel. C'est ce que le PDF
+ * imprime : sur trente cases, « ,00 » répété est du bruit qui cache les
+ * demi-journées.
+ */
+export function formatJoursCourt(centiemes: number): string {
+  return formatJours(centiemes).replace(/,?0+$/, '')
+}
+
 /** Une saisie réalisée, telle qu'une cellule du tableau la reçoit. */
 interface SaisieDeCellule extends MinutesAuFacteur {
   startMinute: number

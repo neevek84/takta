@@ -314,9 +314,11 @@ function fluxDeContenu(page: PdfPage): Buffer {
       Buffer.from(
         encre(texte.color, 'rg') +
           `BT /${texte.bold === true ? 'F2' : 'F1'} ${nombre(texte.size)} Tf ` +
-          // `3 Tr` : posé, jamais peint. L'opérateur vit dans le bloc BT/ET,
-          // qui est propre à ce texte — rien à remettre à zéro derrière.
-          (texte.invisible === true ? '3 Tr ' : '') +
+          // `3 Tr` : posé, jamais peint. Le mode de rendu fait partie de
+          // l'état graphique et **survit à `ET`** : sans le `0 Tr` explicite,
+          // tout texte posé après une ancre devenait invisible à son tour
+          // (le nom du signataire et le pied de page du CRA, jusqu'ici).
+          (texte.invisible === true ? '3 Tr ' : '0 Tr ') +
           `${nombre(texte.x)} ${nombre(texte.y)} Td `,
         'latin1',
       ),

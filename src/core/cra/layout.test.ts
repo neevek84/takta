@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { buildCraDocument, formatJours, type CraDocument } from './document'
+import { THEME_ATELIER_CLAIR } from '../theme/tokens'
+import { buildCraDocument, formatJoursCourt as formatJours, type CraDocument } from './document'
 import { layoutCraDocument, LIGNES_PAR_PAGE, MARGE } from './layout'
 import {
   A4_PAYSAGE_WIDTH_PT,
@@ -103,7 +104,7 @@ describe('layoutCraDocument', () => {
       const contenu = page.texts.map((t) => t.text).join(' | ')
       expect(contenu).toContain('ACME')
       expect(contenu).toContain('Consultant ITSM')
-      expect(contenu).toContain('juin 2026')
+      expect(contenu).toContain('Juin 2026')
     }
   })
 
@@ -145,8 +146,12 @@ describe('layoutCraDocument', () => {
     const contenu = textes(pages)
     expect(contenu).toContain('Prestation 1')
     expect(contenu).toContain('Prestation 2')
-    // Trois journées pleines par prestation.
-    expect(contenu.filter((t) => t === formatJours(100))).toHaveLength(6)
+    // Trois journées pleines par prestation. « 1 » est aussi le quantième du
+    // premier du mois : on ne compte que les cases, à leur encre.
+    const cases = pages
+      .flatMap((p) => p.texts)
+      .filter((t) => t.color === THEME_ATELIER_CLAIR.successInk && t.size === 7)
+    expect(cases.filter((t) => t.text === formatJours(100))).toHaveLength(6)
   })
 
   it('écrit sous la quantité comment une journée partielle a été saisie', () => {
@@ -156,7 +161,7 @@ describe('layoutCraDocument', () => {
     Object.assign(heures!, { centiemes: 44, saisie: '3h30' })
 
     const page = layoutCraDocument(doc)[0]!
-    for (const [quantite, saisie] of [['0,50', '½ AM'], ['0,44', '3h30']] as const) {
+    for (const [quantite, saisie] of [['0,5', '½ AM'], ['0,44', '3h30']] as const) {
       const haut = page.texts.find((t) => t.text === quantite)!
       const bas = page.texts.find((t) => t.text === saisie)!
       expect(bas.y).toBeLessThan(haut.y)
@@ -236,9 +241,9 @@ describe('layoutCraDocument', () => {
   })
 
   it('tient dans les marges de la page', () => {
-    // Le bandeau de tête est à fond perdu : c'est un aplat, et son texte est
-    // posé dedans, au-dessus de la marge haute. Tout le reste s'y tient.
-    const HAUT_BANDEAU = A4_PAYSAGE_HEIGHT_PT - 28
+    // Le titre monte dans la marge haute, sans s'approcher du bord à moins de
+    // trente points : il n'y a plus de bandeau à fond perdu.
+    const HAUT_TITRE = A4_PAYSAGE_HEIGHT_PT - 30
 
     for (const page of layoutCraDocument(document(LIGNES_PAR_PAGE * 2 + 1, 30))) {
       for (const t of page.texts) {
@@ -248,9 +253,7 @@ describe('layoutCraDocument', () => {
         )
         expect(t.y).toBeGreaterThanOrEqual(25)
         expect(t.y).toBeLessThanOrEqual(A4_PAYSAGE_HEIGHT_PT - 12)
-        if (t.y > A4_PAYSAGE_HEIGHT_PT - MARGE) {
-          expect(t.y).toBeGreaterThanOrEqual(HAUT_BANDEAU)
-        }
+        expect(t.y).toBeLessThanOrEqual(HAUT_TITRE)
       }
       for (const l of page.lines) {
         expect(Math.min(l.x1, l.x2)).toBeGreaterThanOrEqual(MARGE - 1)
@@ -266,22 +269,14 @@ describe('layoutCraDocument', () => {
   it('centre la quantité dans sa case, et cale le total du mois à droite', () => {
     const page = layoutCraDocument(document(1, 1))[0]!
     const libelle = page.texts.find((t) => t.text === 'Prestation 1')!
-    // Quatre « 1,00 » sur cette page, de gauche à droite : le total de tête,
-    // le total de la ligne, l'unique case servie, et le consommé de la
-    // mission dans la colonne de droite.
-    const quantites = page.texts
-      .filter((t) => t.text === formatJours(100))
-      .sort((a, b) => a.x - b.x)
-    expect(quantites).toHaveLength(4)
-
-    const [total, totalLigne, cellule, cumul] = quantites as [
-      (typeof quantites)[number],
-      (typeof quantites)[number],
-      (typeof quantites)[number],
-      (typeof quantites)[number],
-    ]
-    expect(cumul.x).toBe(600)
-    expect(total.x).toBe(MARGE)
+    // « 1 » paraît cinq fois : le total de tête, le consommé de la mission
+    // en tête aussi, le total de la ligne, le quantième du 1er et l'unique
+    // case servie. On les reconnaît à leur corps et à leur encre.
+    const uns = page.texts.filter((t) => t.text === formatJours(100))
+    const enTete = uns.filter((t) => t.size === 24).sort((a, b) => a.x - b.x)
+    expect(enTete.map((t) => t.x)).toEqual([MARGE, 250])
+    const totalLigne = uns.find((t) => t.size === 8.5)!
+    const cellule = uns.find((t) => t.color === THEME_ATELIER_CLAIR.successInk)!
     // Le total de la ligne s'arrête sur le bord droit de sa colonne.
     expect(totalLigne.x + largeurApprox(totalLigne.text, totalLigne.size)).toBeCloseTo(165, 1)
     expect(totalLigne.x).toBeGreaterThan(libelle.x)
