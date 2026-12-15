@@ -47,6 +47,10 @@ services:
       # Vide = ces endpoints restent fermés : une installation qui n'expose
       # rien à l'extérieur doit pouvoir démarrer.
       CRA_API_TOKEN: ${CRA_API_TOKEN:-}
+      # Serveur MCP (POST /api/mcp) : vide = fermé. L'utilisateur est l'adresse
+      # du compte au nom duquel il agit ; vide, le seul compte actif.
+      CRA_MCP_TOKEN: ${CRA_MCP_TOKEN:-}
+      CRA_MCP_UTILISATEUR: ${CRA_MCP_UTILISATEUR:-}
       # Repli du mot de passe SMTP ; la voie normale est Administration · Courriel.
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       # Signature électronique : entièrement optionnelle. Vides, le connecteur

@@ -256,6 +256,8 @@ proprement la fonction correspondante au lieu d'empêcher le démarrage.
 | `CREDENTIALS_KEY` | oui, **même sans Google** | — |
 | `SYNC_FLUSH_TOKEN` | non | vide : `POST /api/sync/flush` fermé |
 | `CRA_API_TOKEN` | non | vide : l'API d'événements et le réveil de l'ordonnanceur restent fermés |
+| `CRA_MCP_TOKEN` | non | vide : le serveur MCP (`POST /api/mcp`) reste fermé |
+| `CRA_MCP_UTILISATEUR` | non | vide : le serveur MCP agit au nom du seul compte actif, et refuse s'il y en a plusieurs |
 | `SMTP_PASSWORD` | non | **repli** : la voie normale est l'écran *Administration · Courriel* (serveur, port, chiffrement, utilisateur, expéditeur et mot de passe chiffré, avec préréglages Google Workspace et Microsoft 365 et un envoi de test), dont le mot de passe l'emporte sur cette variable. Vide et rien à l'écran : seul un relais sans authentification peut envoyer |
 | `DOCUMENSO_URL`, `DOCUMENSO_API_KEY` | non | **repli** : la voie normale est l'écran *Administration · Signature*, qui l'emporte sur ces variables. Vides et rien à l'écran : pas de signature électronique (Documenso ≥ 2.0.0). Le circuit exige aussi **SMTP** : sans serveur de courriel, l'envoi pour signature est refusé (le client ne recevrait pas son code) |
 | `SIGNATURE_WEBHOOK_SECRET` | non | **repli** : le secret se génère normalement dans *Administration · Signature*, qui l'emporte. Vide et rien à l'écran : `POST /api/webhooks/signature` refuse tout. Doit être égal au secret déclaré dans le webhook Documenso |
@@ -590,6 +592,50 @@ n'expose pas son journal. Le réveil de l'ordonnanceur utilise le même jeton :
 
     curl -X POST -H "Authorization: Bearer $CRA_API_TOKEN" \
          http://localhost:3000/api/jobs/tick
+
+### Serveur MCP : travailler avec un assistant
+
+`POST /api/mcp` expose Takta à un assistant compatible MCP (Claude Desktop,
+Claude Code…), en transport « Streamable HTTP » sans état. L'assistant agit au
+nom du compte `CRA_MCP_UTILISATEUR` (vide : le seul compte actif), avec le
+jeton `CRA_MCP_TOKEN` — un jeton à lui, distinct de `CRA_API_TOKEN`, parce
+qu'il écrit dans la saisie.
+
+| Outil | Effet |
+|---|---|
+| `lister_prestations` | prestations, créneaux, engagement (vendu, réalisé, prévu, reste) |
+| `lire_saisies` | saisies entre deux dates (trois mois au plus) |
+| `saisir_temps` | pose, modifie ou supprime (quantité `0`) une saisie |
+| `cra_a_generer` | CRA d'un mois absents ou en brouillon |
+| `lister_cra`, `lire_cra` | suivi des CRA : état, réalisé, signature, facture |
+| `cra_en_souffrance` | envoyés sans retour (relances épuisées, demande expirée) |
+| `generer_cra` | génère le CRA brouillon, avec un choix explicite sur le prévisionnel |
+
+Les règles de l'écran tiennent : l'horloge du serveur décide du réalisé et du
+prévisionnel, un mois envoyé ou validé est fermé, le journal de preuve
+consigne chaque saisie. **L'envoi au client, la validation et le suivi de
+facture restent à l'écran** : aucun outil ne les fait.
+
+Claude Code :
+
+    claude mcp add --transport http takta https://takta.example/api/mcp \
+      --header "Authorization: Bearer $CRA_MCP_TOKEN"
+
+Claude Desktop (`claude_desktop_config.json`), par le pont `mcp-remote` :
+
+    {
+      "mcpServers": {
+        "takta": {
+          "command": "npx",
+          "args": ["-y", "mcp-remote", "https://takta.example/api/mcp",
+                   "--header", "Authorization:Bearer ${CRA_MCP_TOKEN}"],
+          "env": { "CRA_MCP_TOKEN": "…" }
+        }
+      }
+    }
+
+Sur une adresse en `http://` (réseau local), ajouter `"--allow-http"` aux
+arguments de `mcp-remote`.
 
 ### L'ordonnanceur porte sa propre horloge
 
