@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { Banner } from '@/components/ui/Banner'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -15,20 +15,36 @@ export const LIBELLE_PROVENANCE: Record<Provenance, string> = {
   aucune: 'aucune',
 }
 
+/** Ce que le formulaire sait d'un outil du catalogue : de quoi étiqueter ses champs. */
+export interface ChoixPrestataire {
+  id: string
+  libelle: string
+  champs: {
+    baseUrl: { libelle: string; aide: string; exemple?: string }
+    apiKey: { libelle: string; aide: string }
+  }
+}
+
 /**
- * Le formulaire de l'instance Documenso.
+ * Le formulaire de l'outil de signature : son choix dans le catalogue, son
+ * instance et sa clé.
  *
  * Il ne reçoit **aucun secret** : la clé se saisit, elle ne se relit jamais,
  * et le champ repart vide à chaque rendu. Laissé vide, il conserve la clé
  * enregistrée — corriger une URL n'oblige pas à ressaisir ce qu'on ne voit pas.
  */
 export function ConnexionForm({
+  prestataires,
+  prestataire,
   baseUrl,
   provenance,
   enregistreLe,
   ligne = false,
   illisible = false,
 }: {
+  prestataires: ChoixPrestataire[]
+  /** l'outil en vigueur, ou celui proposé par défaut */
+  prestataire: string
   baseUrl: string
   provenance: Provenance
   enregistreLe: Date | null
@@ -41,10 +57,13 @@ export function ConnexionForm({
     enregistrerSignature,
     null,
   )
-  const cleEnregistree = provenance === 'ecran'
+  const [choisi, setChoisi] = useState(prestataire)
+  const outil = prestataires.find((p) => p.id === choisi) ?? prestataires[0]!
+  // Une clé enregistrée ne se conserve que pour le même outil.
+  const cleEnregistree = provenance === 'ecran' && choisi === prestataire
 
   return (
-    <Card title="Instance Documenso">
+    <Card title="Outil de signature">
       <p className="mb-3 text-sm text-ink">
         Configuration en vigueur : <strong>{LIBELLE_PROVENANCE[provenance]}</strong>.
       </p>
@@ -52,7 +71,7 @@ export function ConnexionForm({
         {provenance === 'env'
           ? "Les variables DOCUMENSO_URL et DOCUMENSO_API_KEY servent de repli. Un réglage enregistré ici l'emporte sur elles."
           : provenance === 'aucune'
-            ? 'Sans instance, le PDF se génère et se télécharge, et les transitions du CRA restent manuelles.'
+            ? 'Sans outil, Takta est en mode manuel : le PDF se télécharge, les transitions du CRA sont manuelles, et le PDF signé par tout autre moyen se dépose sur l’écran du CRA.'
             : "La clé d'API est chiffrée au repos et n'est jamais réaffichée."}
       </p>
       {illisible && (
@@ -74,25 +93,46 @@ export function ConnexionForm({
       )}
 
       <form action={formAction} className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm text-ink">
+          Outil
+          <select
+            name="prestataire"
+            value={choisi}
+            onChange={(e) => setChoisi(e.target.value)}
+            className="touch-target rounded-md border border-rule bg-surface px-3 text-ink"
+          >
+            {prestataires.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
         <Field
-          label="URL de l'instance Documenso"
+          key={`url-${outil.id}`}
+          label={outil.champs.baseUrl.libelle}
           name="baseUrl"
           // Une URL venue de l'environnement ne se préremplit pas : l'enregistrer
           // telle quelle la ferait passer à l'écran sans qu'on l'ait voulu.
           defaultValue={cleEnregistree ? baseUrl : ''}
-          placeholder="https://sign.exemple.invalid"
+          placeholder={outil.champs.baseUrl.exemple}
           inputMode="url"
-          hint="Documenso 2.0 ou plus."
+          hint={outil.champs.baseUrl.aide !== '' ? outil.champs.baseUrl.aide : undefined}
           className="w-80"
         />
         <Field
-          label="Clé d'API"
+          key={`cle-${outil.id}`}
+          label={outil.champs.apiKey.libelle}
           name="apiKey"
           type="password"
           autoComplete="off"
           // Aucune `defaultValue` : la saisie repart vide, toujours.
           hint={
-            cleEnregistree ? 'Une clé est enregistrée : laisser vide pour conserver.' : undefined
+            cleEnregistree
+              ? 'Une clé est enregistrée : laisser vide pour conserver.'
+              : outil.champs.apiKey.aide !== ''
+                ? outil.champs.apiKey.aide
+                : undefined
           }
           className="w-64"
         />

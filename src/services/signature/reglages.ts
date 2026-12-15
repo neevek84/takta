@@ -9,8 +9,9 @@ import {
 } from '@/services/credentials'
 import { confierSecret } from '@/services/log'
 import { readSmtpConfig } from '@/services/notify'
+import { PRESTATAIRES, prestataireParId, type PrestataireSignature } from './catalogue'
 import { PROVIDER_DOCUMENSO } from './constants'
-import { verifierDocumenso, type ResultatVerification } from './verification'
+import type { ResultatVerification } from './verification'
 
 /**
  * Les réglages de la signature électronique, saisis dans Administration ·
@@ -42,16 +43,23 @@ export const PROVIDER_DOCUMENSO_WEBHOOK = 'documenso-webhook'
 /** D'où vient la configuration en vigueur. */
 export type Provenance = 'ecran' | 'env' | 'aucune'
 
-export interface ConfigurationDocumenso {
+export interface ConfigurationSignature {
   provenance: Provenance
+  /** l'outil en vigueur ; `null` = mode manuel */
+  prestataire: PrestataireSignature | null
   baseUrl: string
   apiKey: string
 }
+
+/** Ancien nom : la configuration n'est plus propre à Documenso. */
+export type ConfigurationDocumenso = ConfigurationSignature
 
 /** Ce qu'un écran a le droit de voir : tout sauf la clé et le secret. */
 export interface VueReglagesSignature {
   connexion: {
     provenance: Provenance
+    /** l'outil en vigueur, ou celui dont une ligne illisible existe à l'écran */
+    prestataire: string | null
     baseUrl: string
     enregistreLe: Date | null
     /** une ligne existe à l'écran, lisible ou non : de quoi proposer « Déconnecter » */
@@ -66,8 +74,9 @@ export interface VueReglagesSignature {
   }
 }
 
-const AUCUNE: ConfigurationDocumenso = {
+const AUCUNE: ConfigurationSignature = {
   provenance: 'aucune',
+  prestataire: null,
   baseUrl: '',
   apiKey: '',
 }
@@ -81,38 +90,59 @@ const AUCUNE: ConfigurationDocumenso = {
  * `readInstanceSecret` a laissé sa ligne de journal — sans quoi rien ne
  * séparerait les deux cas.
  */
-export async function lireConfigurationDocumenso(): Promise<ConfigurationDocumenso> {
-  const vue = await getInstanceCredential(PROVIDER_DOCUMENSO)
-  if (vue !== null && vue.baseUrl !== '') {
-    const apiKey = await readInstanceSecret(PROVIDER_DOCUMENSO)
+export async function lireConfigurationSignature(): Promise<ConfigurationSignature> {
+  // Un seul outil par instance : l'enregistrement retire les autres. Si deux
+  // lignes coexistaient malgré tout, l'ordre du catalogue tranche.
+  for (const prestataire of PRESTATAIRES) {
+    const vue = await getInstanceCredential(prestataire.id)
+    if (vue === null || vue.baseUrl === '') continue
+    const apiKey = await readInstanceSecret(prestataire.id)
     if (apiKey !== null && apiKey !== '') {
       // La clé ne vit plus dans l'environnement : la liste des variables
       // secrètes du journal ne la couvre plus. On la confie au moment où on la
       // lit, comme le secret du client Google.
       confierSecret(apiKey)
-      return { provenance: 'ecran', baseUrl: vue.baseUrl, apiKey }
+      return { provenance: 'ecran', prestataire, baseUrl: vue.baseUrl, apiKey }
     }
   }
 
+  // Le repli historique ne connaît que Documenso.
   const baseUrl = process.env.DOCUMENSO_URL ?? ''
   const apiKey = process.env.DOCUMENSO_API_KEY ?? ''
   if (baseUrl === '' || apiKey === '') return { ...AUCUNE }
-  return { provenance: 'env', baseUrl, apiKey }
+  return { provenance: 'env', prestataire: prestataireParId(PROVIDER_DOCUMENSO), baseUrl, apiKey }
 }
+
+/** Ancien nom, gardé pour les appelants existants. */
+export const lireConfigurationDocumenso = lireConfigurationSignature
 
 /**
  * L'origine de l'instance en vigueur, pour le `frame-src` de la page client ;
  * `''` sans instance ou sur une URL illisible — la page n'autorise alors aucun
  * cadre, ce qui est le bon défaut.
  */
-export async function origineDocumensoEnVigueur(): Promise<string> {
-  const { baseUrl } = await lireConfigurationDocumenso()
-  if (baseUrl === '') return ''
-  try {
-    return new URL(baseUrl).origin
-  } catch {
-    return ''
+export async function origineCadreEnVigueur(): Promise<string> {
+  const config = await lireConfigurationSignature()
+  if (config.prestataire === null || config.prestataire.affichage !== 'CADRE') return ''
+  return config.prestataire.origineCadre(config)
+}
+
+/** Ancien nom, gardé pour les appelants existants. */
+export const origineDocumensoEnVigueur = origineCadreEnVigueur
+
+/** La première ligne d'outil enregistrée à l'écran, lisible ou non. */
+async function ligneEcran(): Promise<{
+  prestataire: PrestataireSignature
+  connectedAt: Date | null
+  lisible: boolean
+} | null> {
+  for (const prestataire of PRESTATAIRES) {
+    const vue = await getInstanceCredential(prestataire.id)
+    if (vue === null) continue
+    const cle = await readInstanceSecret(prestataire.id)
+    return { prestataire, connectedAt: vue.connectedAt ?? null, lisible: cle !== null && cle !== '' }
   }
+  return null
 }
 
 /**
@@ -131,8 +161,8 @@ export async function lireSecretWebhook(): Promise<string> {
 
 export async function vueReglagesSignature(): Promise<VueReglagesSignature> {
   const [config, ligneConnexion, secret, ligneWebhook] = await Promise.all([
-    lireConfigurationDocumenso(),
-    getInstanceCredential(PROVIDER_DOCUMENSO),
+    lireConfigurationSignature(),
+    ligneEcran(),
     readInstanceSecret(PROVIDER_DOCUMENSO_WEBHOOK),
     getInstanceCredential(PROVIDER_DOCUMENSO_WEBHOOK),
   ])
@@ -141,13 +171,13 @@ export async function vueReglagesSignature(): Promise<VueReglagesSignature> {
   // Une ligne sans secret lisible : le repli reste celui de l'environnement,
   // mais l'écran doit dire pourquoi le réglage saisi n'est pas en vigueur.
   const webhookIllisible = ligneWebhook !== null && !secretEcran
-  const cleEcran = await readInstanceSecret(PROVIDER_DOCUMENSO)
-  const connexionIllisible = ligneConnexion !== null && (cleEcran === null || cleEcran === '')
+  const connexionIllisible = ligneConnexion !== null && !ligneConnexion.lisible
   const secretEnv = (process.env.SIGNATURE_WEBHOOK_SECRET ?? '') !== ''
 
   return {
     connexion: {
       provenance: config.provenance,
+      prestataire: config.prestataire?.id ?? ligneConnexion?.prestataire.id ?? null,
       baseUrl: config.baseUrl,
       enregistreLe: config.provenance === 'ecran' ? (ligneConnexion?.connectedAt ?? null) : null,
       ligne: ligneConnexion !== null,
@@ -188,11 +218,15 @@ function normaliserUrl(brut: string): string | null | 'identifiants' {
  * Rien n'est essayé ici : le bouton « Tester » est fait pour ça, et un
  * Documenso momentanément indisponible ne doit pas empêcher d'enregistrer.
  */
-export async function enregistrerConnexionDocumenso(args: {
+export async function enregistrerConnexion(args: {
   userId: string
+  prestataire: string
   baseUrl: string
   apiKey: string
 }): Promise<ResultatEnregistrement> {
+  const prestataire = prestataireParId(args.prestataire)
+  if (prestataire === null) return { ok: false, erreurs: ["Cet outil de signature n'est pas pris en charge."] }
+
   const erreurs: string[] = []
   const baseUrl = normaliserUrl(args.baseUrl)
   if (baseUrl === 'identifiants') {
@@ -200,13 +234,15 @@ export async function enregistrerConnexionDocumenso(args: {
       "L'adresse ne doit pas contenir d'identifiants ; la clé d'API se saisit dans son propre champ.",
     )
   } else if (baseUrl === null) {
-    erreurs.push("L'adresse de l'instance Documenso doit être une URL complète, en http(s).")
+    erreurs.push(`L'adresse de l'instance ${prestataire.libelle} doit être une URL complète, en http(s).`)
   }
 
   let apiKey = args.apiKey.trim()
   const remplacee = apiKey !== ''
   if (!remplacee) {
-    const existante = await readInstanceSecret(PROVIDER_DOCUMENSO)
+    // Une clé ne se conserve que pour le même outil : celle d'un autre ne
+    // vaudrait rien chez lui.
+    const existante = await readInstanceSecret(prestataire.id)
     if (existante === null || existante === '') erreurs.push("La clé d'API est requise.")
     else apiKey = existante
   }
@@ -214,28 +250,50 @@ export async function enregistrerConnexionDocumenso(args: {
     return { ok: false, erreurs }
 
   await saveInstanceCredential({
-    provider: PROVIDER_DOCUMENSO,
+    provider: prestataire.id,
     secret: apiKey,
     baseUrl,
   })
+  // Un seul outil par instance : les réglages des autres sont retirés.
+  for (const autre of PRESTATAIRES) {
+    if (autre.id !== prestataire.id && (await getInstanceCredential(autre.id)) !== null) {
+      await revokeInstanceCredential(autre.id)
+    }
+  }
 
   // Ni la clé ni son empreinte : le journal est poussé vers des URL tierces.
   // Le fait qu'elle ait changé, lui, est une information.
   await consigner(args.userId, {
-    cles: remplacee ? ['documensoUrl', 'documensoCle'] : ['documensoUrl'],
-    documensoUrl: baseUrl,
+    cles: remplacee ? ['signatureUrl', 'signatureCle'] : ['signatureUrl'],
+    prestataire: prestataire.id,
+    signatureUrl: baseUrl,
   })
   return { ok: true }
 }
 
-/** Retire l'instance réglée à l'écran ; l'environnement, s'il existe, reprend la main. */
-export async function retirerConnexionDocumenso(args: { userId: string }): Promise<void> {
-  await revokeInstanceCredential(PROVIDER_DOCUMENSO)
+/** Ancien nom : enregistre une instance Documenso. */
+export function enregistrerConnexionDocumenso(args: {
+  userId: string
+  baseUrl: string
+  apiKey: string
+}): Promise<ResultatEnregistrement> {
+  return enregistrerConnexion({ ...args, prestataire: PROVIDER_DOCUMENSO })
+}
+
+/**
+ * Retire l'outil réglé à l'écran ; l'environnement, s'il existe, reprend la
+ * main, sinon Takta passe en mode manuel.
+ */
+export async function retirerConnexion(args: { userId: string }): Promise<void> {
+  for (const prestataire of PRESTATAIRES) await revokeInstanceCredential(prestataire.id)
   await consigner(args.userId, {
-    cles: ['documensoUrl', 'documensoCle'],
-    documensoUrl: '',
+    cles: ['signatureUrl', 'signatureCle'],
+    signatureUrl: '',
   })
 }
+
+/** Ancien nom, gardé pour les appelants existants. */
+export const retirerConnexionDocumenso = retirerConnexion
 
 /**
  * Génère le secret du webhook — 32 octets aléatoires, en hexadécimal — le
@@ -266,8 +324,8 @@ export async function testerConfigurationSignature(
     smtpConfigure?: () => Promise<boolean>
   } = {},
 ): Promise<ResultatVerification> {
-  const config = await lireConfigurationDocumenso()
-  if (config.provenance === 'aucune') {
+  const config = await lireConfigurationSignature()
+  if (config.prestataire === null) {
     return {
       ok: false,
       verifications: [
@@ -293,9 +351,8 @@ export async function testerConfigurationSignature(
       }))
   const smtpConfigure = deps.smtpConfigure ?? (async () => (await readSmtpConfig()) !== null)
 
-  return verifierDocumenso({
-    baseUrl: config.baseUrl,
-    apiKey: config.apiKey,
+  return config.prestataire.verifier({
+    config: { baseUrl: config.baseUrl, apiKey: config.apiKey },
     fetchFn,
     smtpConfigure: await smtpConfigure(),
   })

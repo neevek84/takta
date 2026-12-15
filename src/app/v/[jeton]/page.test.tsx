@@ -2,15 +2,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 
-const { resoudreLien, lireVueClient, lienDeLaSession, origineDocumensoEnVigueur } = vi.hoisted(() => ({
+const { resoudreLien, lireVueClient, lienDeLaSession, origineCadreEnVigueur } = vi.hoisted(() => ({
   resoudreLien: vi.fn(),
   lireVueClient: vi.fn(),
   lienDeLaSession: vi.fn(),
-  origineDocumensoEnVigueur: vi.fn(),
+  origineCadreEnVigueur: vi.fn(),
 }))
 
 vi.mock('@/services/signature/lien-client', () => ({ resoudreLien, lireVueClient }))
-vi.mock('@/services/signature/reglages', () => ({ origineDocumensoEnVigueur }))
+vi.mock('@/services/signature/reglages', () => ({ origineCadreEnVigueur }))
 vi.mock('./session', () => ({ lienDeLaSession }))
 vi.mock('./actions', () => ({ confirmerSignature: vi.fn(), renouvelerSignature: vi.fn() }))
 // Ce test porte sur la politique de la page, pas sur ses composants.
@@ -42,7 +42,7 @@ beforeEach(() => {
   resoudreLien.mockReset().mockResolvedValue({ etat: 'ACTIF', lienId: 'l1' })
   lienDeLaSession.mockReset().mockResolvedValue(null)
   lireVueClient.mockReset()
-  origineDocumensoEnVigueur.mockReset().mockResolvedValue('https://sign.exemple.test')
+  origineCadreEnVigueur.mockReset().mockResolvedValue('https://sign.exemple.test')
 })
 afterEach(() => {
   cleanup()
@@ -56,7 +56,7 @@ describe('page client — la politique des cadres', () => {
   })
 
   it('n autorise aucun cadre sans instance configurée', async () => {
-    origineDocumensoEnVigueur.mockResolvedValue('')
+    origineCadreEnVigueur.mockResolvedValue('')
     await rendre()
     expect(politiques()).toEqual(["frame-src 'none'"])
   })

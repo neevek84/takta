@@ -3,10 +3,11 @@
 import { annoncer } from '@/services/annonce'
 import { revalidatePath } from 'next/cache'
 import { exigerAdministration } from '@/auth'
+import { PROVIDER_DOCUMENSO } from '@/services/signature/constants'
 import {
-  enregistrerConnexionDocumenso,
+  enregistrerConnexion,
   genererSecretWebhook,
-  retirerConnexionDocumenso,
+  retirerConnexion,
   testerConfigurationSignature,
   vueReglagesSignature,
 } from '@/services/signature/reglages'
@@ -34,7 +35,7 @@ function messageSansSecret(err: unknown, secret: string): string {
 }
 
 /**
- * Enregistre l'instance Documenso et sa clé d'API. La clé vit chiffrée en
+ * Enregistre l'outil de signature choisi, son instance et sa clé d'API. La clé vit chiffrée en
  * base, en portée instance, et ne se réaffiche jamais ; laissée vide, elle
  * conserve celle qui est enregistrée.
  */
@@ -46,11 +47,12 @@ export async function enregistrerSignature(
   // non autorisé lui apprendrait déjà quelque chose.
   const user = await exigerAdministration()
 
+  const prestataire = String(formData.get('prestataire') ?? '').trim() || PROVIDER_DOCUMENSO
   const baseUrl = String(formData.get('baseUrl') ?? '').trim()
   const apiKey = String(formData.get('apiKey') ?? '').trim()
 
   try {
-    const r = await enregistrerConnexionDocumenso({ userId: user.id, baseUrl, apiKey })
+    const r = await enregistrerConnexion({ userId: user.id, prestataire, baseUrl, apiKey })
     if (!r.ok) return r
   } catch (err) {
     // Typiquement `CREDENTIALS_KEY` absente : le nom de la variable est utile
@@ -73,7 +75,7 @@ export async function enregistrerSignature(
  */
 export async function deconnecterSignature(): Promise<void> {
   const user = await exigerAdministration()
-  await retirerConnexionDocumenso({ userId: user.id })
+  await retirerConnexion({ userId: user.id })
   await annoncer('L’outil de signature est déconnecté.')
   revalidatePath(CHEMIN)
 }

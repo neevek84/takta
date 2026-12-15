@@ -55,10 +55,17 @@ afterAll(async () => {
   })
 })
 
+/** La configuration en vigueur, l'outil réduit à son identifiant. */
+async function lire() {
+  const c = await lireConfigurationDocumenso()
+  return { ...c, prestataire: c.prestataire?.id ?? null }
+}
+
 describe('la configuration en vigueur : écran > environnement', () => {
   it('rien de posé : aucune configuration', async () => {
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'aucune',
+      prestataire: null,
       baseUrl: '',
       apiKey: '',
     })
@@ -68,8 +75,9 @@ describe('la configuration en vigueur : écran > environnement', () => {
   it('les variables d environnement restent un repli', async () => {
     process.env.DOCUMENSO_URL = 'https://env.documenso.test/'
     process.env.DOCUMENSO_API_KEY = CLE_ENV
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'env',
+      prestataire: 'documenso',
       baseUrl: 'https://env.documenso.test/',
       apiKey: CLE_ENV,
     })
@@ -91,8 +99,9 @@ describe('la configuration en vigueur : écran > environnement', () => {
     })
     expect(r.ok).toBe(true)
 
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'ecran',
+      prestataire: 'documenso',
       baseUrl: 'https://sign.exemple.test',
       apiKey: CLE_ECRAN,
     })
@@ -156,8 +165,9 @@ describe('enregistrerConnexionDocumenso', () => {
       apiKey: '',
     })
     expect(r.ok).toBe(true)
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'ecran',
+      prestataire: 'documenso',
       baseUrl: 'https://autre.exemple.test',
       apiKey: CLE_ECRAN,
     })
@@ -202,9 +212,10 @@ describe('enregistrerConnexionDocumenso', () => {
       entityId: 'signature',
     })
     expect(journal[0]!.payload).toMatchObject({
-      documensoUrl: 'https://sign.exemple.test',
+      prestataire: 'documenso',
+      signatureUrl: 'https://sign.exemple.test',
     })
-    expect(journal[1]!.payload).toMatchObject({ documensoUrl: '' })
+    expect(journal[1]!.payload).toMatchObject({ signatureUrl: '' })
     expect(JSON.stringify(journal)).not.toContain(CLE_ECRAN)
   })
 })
@@ -258,6 +269,7 @@ describe('vueReglagesSignature', () => {
     expect(await vueReglagesSignature()).toEqual({
       connexion: {
         provenance: 'aucune',
+        prestataire: null,
         baseUrl: '',
         enregistreLe: null,
         ligne: false,

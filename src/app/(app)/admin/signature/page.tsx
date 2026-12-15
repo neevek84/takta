@@ -5,16 +5,21 @@ import { Banner } from '@/components/ui/Banner'
 import { Card } from '@/components/ui/Card'
 import { PageShell } from '@/components/ui/PageShell'
 import { originePublique } from '@/core/http/origine'
+import { PRESTATAIRES, prestataireParId } from '@/services/signature/catalogue'
+import { PROVIDER_DOCUMENSO } from '@/services/signature/constants'
 import { vueReglagesSignature } from '@/services/signature/reglages'
 import { ConnexionForm } from './ConnexionForm'
 import { SecretWebhook } from './SecretWebhook'
 import { TestConnexion } from './TestConnexion'
 
-/** Le chemin de la route qui reçoit les livraisons de Documenso. */
-const CHEMIN_WEBHOOK = '/api/webhooks/signature'
-
-/** Les événements à cocher dans Documenso : ceux que le webhook sait lire. */
-const EVENEMENTS = ['DOCUMENT_COMPLETED', 'DOCUMENT_REJECTED', 'DOCUMENT_CANCELLED'] as const
+/**
+ * Le chemin de la route qui reçoit les livraisons d'un outil. Documenso garde
+ * la route historique : les instances déjà déclarées chez lui n'ont rien à
+ * changer.
+ */
+function cheminWebhook(id: string): string {
+  return id === PROVIDER_DOCUMENSO ? '/api/webhooks/signature' : `/api/webhooks/signature/${id}`
+}
 
 /**
  * L'écran par lequel la signature électronique se configure **et se
@@ -41,7 +46,12 @@ export default async function AdminSignaturePage({
   const toneMessage = tone === 'success' ? 'success' : tone === 'danger' ? 'danger' : 'warning'
 
   const [vue, origine] = await Promise.all([vueReglagesSignature(), origineDeLaRequete()])
-  const urlWebhook = origine === '' ? '' : `${origine}${CHEMIN_WEBHOOK}`
+  // L'outil dont on montre le webhook : celui en vigueur, sinon le premier du
+  // catalogue, que le formulaire propose par défaut.
+  const outil = prestataireParId(vue.connexion.prestataire ?? '') ?? PRESTATAIRES[0]!
+  const chemin = cheminWebhook(outil.id)
+  const urlWebhook = origine === '' ? '' : `${origine}${chemin}`
+  const choix = PRESTATAIRES.map((p) => ({ id: p.id, libelle: p.libelle, champs: p.champs }))
 
   return (
     <PageShell title="Administration · Signature">
@@ -52,6 +62,8 @@ export default async function AdminSignaturePage({
       )}
 
       <ConnexionForm
+        prestataires={choix}
+        prestataire={outil.id}
         // Une URL venue de l'environnement ne descend pas au client : il ne
         // la préremplit pas, elle n'a rien à y faire.
         baseUrl={vue.connexion.provenance === 'env' ? '' : vue.connexion.baseUrl}
@@ -61,16 +73,13 @@ export default async function AdminSignaturePage({
         illisible={vue.connexion.illisible}
       />
 
-      <Card title="Webhook à déclarer dans Documenso" className="mt-6">
-        <p className="mb-3 text-sm text-muted">
-          Dans Documenso, ouvrez les réglages de l’équipe, section « Webhooks », et créez-en un avec
-          l’URL, les événements et le secret ci-dessous.
-        </p>
+      <Card title={`Webhook à déclarer dans ${outil.libelle}`} className="mt-6">
+        <p className="mb-3 text-sm text-muted">{outil.webhook.aide}</p>
         {urlWebhook === '' ? (
           <Banner tone="warning" title="L’adresse publique n’a pas pu être déterminée">
             <p>
               Composez l’URL à la main : l’adresse de cette application, suivie de{' '}
-              <code>{CHEMIN_WEBHOOK}</code>.
+              <code>{chemin}</code>.
             </p>
           </Banner>
         ) : (
@@ -84,7 +93,7 @@ export default async function AdminSignaturePage({
         )}
         <p className="mt-3 text-sm text-ink">Événements à cocher :</p>
         <ul className="ml-5 list-disc text-sm text-ink">
-          {EVENEMENTS.map((e) => (
+          {outil.webhook.evenements.map((e) => (
             <li key={e}>
               <code>{e}</code>
             </li>
