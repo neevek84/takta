@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CredentialsSignin } from '@auth/core/errors'
+import { CredentialsSignin } from 'next-auth'
 
 const { signIn, redirect, revalidatePath, creerPremierAdministrateur } = vi.hoisted(() => ({
   signIn: vi.fn(),

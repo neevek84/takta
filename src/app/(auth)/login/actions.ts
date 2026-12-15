@@ -10,7 +10,7 @@ import { creerPremierAdministrateur } from '@/services/auth/comptes'
 // dernier réexporte la même classe mais son point d'entrée charge aussi la
 // configuration `NextAuth()` complète (dont `next/server`), que Vitest ne
 // sait pas résoudre hors du bundler Next. `@/auth`, lui, reste inchangé.
-import { CredentialsSignin } from '@auth/core/errors'
+import { CredentialsSignin } from 'next-auth'
 import { signIn } from '@/auth'
 import { retourApresConnexion } from '@/core/oauth/retour-connexion'
 
