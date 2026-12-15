@@ -23,6 +23,7 @@ vi.mock('@/services/cra', () => ({
     return cras
   },
   listCrasEnSouffrance: async () => souffrance,
+  compterCrasParEtat: async () => ({ BROUILLON: 0, ENVOYE: 3, VALIDE: 0, REFUSE: 0, FACTURE: 1 }),
 }))
 vi.mock('./actions', () => ({
   lancerRelances: vi.fn(),
@@ -147,11 +148,11 @@ describe('page Suivi CRA — le filtre par etat', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
-  it('propose les cases du filtre', async () => {
+  it('propose les pastilles du filtre, avec leur nombre', async () => {
     await rendre()
 
-    expect(screen.getByRole('checkbox', { name: 'Envoyé' })).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: 'Facturé' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Envoyé (3)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Facturé (1)' })).toBeTruthy()
   })
 })
 

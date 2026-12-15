@@ -12,7 +12,7 @@ import { applyTransition, InvalidTransitionError, type CraTransition } from '@/c
 import { ENTITY_CRA } from '@/core/sync/policy'
 import type { SignatureStatus } from '@/core/signature/connector'
 import type { CraStatus } from '@/core/types'
-import type { EtatSuivi } from '@/core/cra/etat-suivi'
+import { etatSuivi, type EtatSuivi } from '@/core/cra/etat-suivi'
 import type { AuditAction } from '@/core/audit/events'
 import { DOLIBARR } from './dolibarr/api'
 import { isDolibarrPushArmed } from './dolibarr/push'
@@ -560,6 +560,33 @@ function clausesDesEtats(etats: EtatSuivi[]): Prisma.CraWhereInput[] {
   }
 
   return clauses
+}
+
+/**
+ * Combien de CRA dans chaque état du suivi, pour les pastilles du filtre.
+ *
+ * Indépendant du filtre en cours : une pastille décochée doit encore dire ce
+ * qu'elle masque. Trois colonnes lues, rien d'autre — c'est une lecture de
+ * comptage, pas une liste. L'état se dérive par `etatSuivi`, la même règle
+ * que l'affichage : `FACTURE` n'est pas un statut en base.
+ */
+export async function compterCrasParEtat(
+  userId: string,
+  month?: string,
+): Promise<Record<EtatSuivi, number>> {
+  const rows = await prisma.cra.findMany({
+    where: { userId, ...(month === undefined ? {} : { month: monthStart(month) }) },
+    select: { status: true, invoiceNumber: true, invoicedAt: true },
+  })
+  const comptes: Record<EtatSuivi, number> = {
+    BROUILLON: 0,
+    ENVOYE: 0,
+    VALIDE: 0,
+    REFUSE: 0,
+    FACTURE: 0,
+  }
+  for (const row of rows) comptes[etatSuivi({ ...row, status: row.status as CraStatus })] += 1
+  return comptes
 }
 
 /**

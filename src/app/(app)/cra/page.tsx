@@ -1,5 +1,10 @@
 import { requireUser } from '@/auth'
-import { listCrasSuivi, listCrasEnSouffrance, type CraView } from '@/services/cra'
+import {
+  compterCrasParEtat,
+  listCrasSuivi,
+  listCrasEnSouffrance,
+  type CraView,
+} from '@/services/cra'
 import { parseEtats } from '@/core/cra/etat-suivi'
 import { FiltreEtats } from '@/components/cra/FiltreEtats'
 import { SuiviTable } from '@/components/cra/SuiviTable'
@@ -18,16 +23,17 @@ export default async function SuiviCraPage({
 
   const cras = await listCrasSuivi(user.id, { etats, ...(month === undefined ? {} : { month }) })
   const souffrance = await listCrasEnSouffrance(user.id)
+  const comptes = await compterCrasParEtat(user.id, month)
 
   return (
     <PageShell title="Suivi CRA">
-      <FiltreEtats etats={etats} month={month} />
+      <FiltreEtats etats={etats} month={month} comptes={comptes} />
 
       {/* Zéro état coché n'est pas « aucun CRA » : c'est un filtre qui exclut
           tout, et le dire évite de croire que la base est vide. */}
       {etats.length === 0 ? (
         <p className="text-muted">
-          Aucun état sélectionné : cochez au moins un état pour voir des CRA.
+          Aucun état sélectionné : activez au moins un état pour voir des CRA.
         </p>
       ) : (
         <SuiviTable cras={cras} />
