@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import { GestionPrestation } from './GestionPrestation'
-import { libelleEngagement } from '@/core/dolibarr/engagement'
+import { provenanceEngagement, tjmTenuParDolibarr } from '@/core/dolibarr/engagement'
 import type { DisplayUnit, EngagementSource } from '@/core/types'
 
 /**
@@ -52,6 +52,9 @@ export function LigneForm({
   )
 
   const reprise = line.engagementVerrouille
+  // Une tâche de projet Dolibarr ne porte que des jours, pas de prix : le TJM
+  // reste modifiable ici, sans quoi le zéro posé à la reprise serait définitif.
+  const tjmFige = reprise && tjmTenuParDolibarr(line.engagementSource)
 
   return (
     <div className="flex flex-col gap-2">
@@ -70,11 +73,11 @@ export function LigneForm({
         />
         <Field
           label="TJM (€)"
-          {...(reprise ? {} : { name: 'tjmEuros' })}
+          {...(tjmFige ? {} : { name: 'tjmEuros' })}
           type="number"
           step="1"
           min="0"
-          readOnly={reprise}
+          readOnly={tjmFige}
           defaultValue={line.tjmCents / 100}
           className="w-28"
         />
@@ -95,9 +98,9 @@ export function LigneForm({
 
       {reprise && (
         <p className="text-xs text-muted">
-          Jours vendus et TJM repris de la {libelleEngagement(line.engagementSource)} : ils se
-          modifient dans Dolibarr, qui en reste maître. L’application ne modifie jamais un document
-          commercial.
+          {tjmFige ? 'Jours vendus et TJM repris' : 'Jours vendus repris'}{' '}
+          {provenanceEngagement(line.engagementSource)} : ils se modifient dans Dolibarr, qui en reste
+          maître. L’application ne modifie jamais un document commercial.
         </p>
       )}
 

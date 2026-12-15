@@ -25,6 +25,22 @@ export function libelleEngagement(source: EngagementSource): string {
   return LIBELLES[source]
 }
 
+const PROVENANCES: Record<EngagementSource, string> = {
+  MANUEL: 'de la saisie locale',
+  DOLIBARR_PROPALE: 'de la propale Dolibarr',
+  DOLIBARR_COMMANDE: 'de la commande Dolibarr',
+  DOLIBARR_PROJET: 'du projet Dolibarr',
+}
+
+/**
+ * La source précédée de son article contracté : « de la propale », « du
+ * projet ». Écrire « de la » devant `libelleEngagement` donnait « de la projet
+ * Dolibarr ».
+ */
+export function provenanceEngagement(source: EngagementSource): string {
+  return PROVENANCES[source]
+}
+
 /**
  * Les mêmes sources, telles qu'un menu déroulant les propose.
  *
@@ -74,4 +90,25 @@ const VERROUILLEES: Record<EngagementSource, boolean> = {
 /** L'engagement de cette prestation est-il détenu par Dolibarr ? */
 export function engagementVerrouille(source: EngagementSource): boolean {
   return VERROUILLEES[source]
+}
+
+/**
+ * Parmi ces sources, celles dont le document porte **aussi** un prix.
+ *
+ * **Pourquoi le TJM se détache des jours vendus.** Une propale ou une commande
+ * porte un prix unitaire : le TJM y est tenu, il se modifie là-bas. Une tâche
+ * de projet ne porte qu'une charge prévue — la reprise pose donc un TJM à zéro.
+ * Le figer avec les jours vendus laissait ce zéro sans aucun endroit où le
+ * corriger : ni ici, ni chez Dolibarr.
+ */
+const TJM_TENU: Record<EngagementSource, boolean> = {
+  MANUEL: false,
+  DOLIBARR_PROPALE: true,
+  DOLIBARR_COMMANDE: true,
+  DOLIBARR_PROJET: false,
+}
+
+/** Le document Dolibarr source porte-t-il le TJM de cette prestation ? */
+export function tjmTenuParDolibarr(source: EngagementSource): boolean {
+  return TJM_TENU[source]
 }
