@@ -25,6 +25,9 @@ const config: NextConfig = {
   // Figée à la construction : c'est la version de l'image, pas celle du dépôt
   // où elle tourne.
   env: { TAKTA_VERSION: version },
+  // Le PDF signé déposé à la main (mode manuel) passe par une server action,
+  // limitée par défaut à 1 Mo ; le service, lui, refuse au-delà de 10 Mo.
+  experimental: { serverActions: { bodySizeLimit: '11mb' } },
 }
 
 export default config

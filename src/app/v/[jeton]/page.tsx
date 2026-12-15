@@ -4,7 +4,7 @@ import { CadreSignature } from '@/components/client/CadreSignature'
 import { FormulaireCode } from '@/components/client/FormulaireCode'
 import { Banner } from '@/components/ui/Banner'
 import { lireVueClient, resoudreLien } from '@/services/signature/lien-client'
-import { origineDocumensoEnVigueur } from '@/services/signature/reglages'
+import { origineCadreEnVigueur } from '@/services/signature/reglages'
 import { confirmerSignature, renouvelerSignature } from './actions'
 import { lienDeLaSession } from './session'
 
@@ -26,8 +26,9 @@ function Neutre({ titre, texte }: { titre: string; texte: string }) {
 }
 
 /**
- * La politique des cadres de la page : l'instance Documenso **en vigueur**
- * (écran, sinon environnement), et rien d'autre ; `'none'` sans instance.
+ * La politique des cadres de la page : l'outil de signature **en vigueur**
+ * (écran, sinon environnement), et rien d'autre ; `'none'` sans outil, ou
+ * quand l'outil se signe dans un nouvel onglet.
  *
  * Une balise meta et non un en-tête : l'instance se règle à l'écran et vit en
  * base, que le middleware — en Edge, sans Prisma — ne peut pas lire. React
@@ -55,7 +56,7 @@ export default async function PageClient(props: {
   params: Promise<{ jeton: string }>
   searchParams: Promise<{ etape?: string; erreur?: string }>
 }) {
-  const [origine, contenu] = await Promise.all([origineDocumensoEnVigueur(), Contenu(props)])
+  const [origine, contenu] = await Promise.all([origineCadreEnVigueur(), Contenu(props)])
   return (
     <>
       <PolitiqueCadres origine={origine} />
@@ -114,7 +115,26 @@ async function Contenu({
         <Banner tone="warning" title="Demande expirée">Contactez l’émetteur pour recevoir une nouvelle version.</Banner>
       )}
 
-      {vue.statut === 'A_SIGNER' && vue.urlEmbarquee !== null && (
+      {vue.statut === 'A_SIGNER' && vue.urlEmbarquee !== null && vue.affichage === 'ONGLET' && (
+        <>
+          <p>
+            Vérifiez le détail ci-dessus, puis <strong>signez</strong> ou <strong>refusez</strong> sur
+            la page de signature, qui s’ouvre dans un nouvel onglet. Revenez ensuite ici : l’état se
+            met à jour de lui-même.
+          </p>
+          <p>
+            <a
+              href={vue.urlEmbarquee}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="touch-target inline-flex items-center rounded-md bg-accent px-4 text-on-accent hover:bg-ink-deep hover:text-on-dark"
+            >
+              Ouvrir la page de signature
+            </a>
+          </p>
+        </>
+      )}
+      {vue.statut === 'A_SIGNER' && vue.urlEmbarquee !== null && vue.affichage === 'CADRE' && (
         <>
           <p>
             Vérifiez le détail ci-dessus, puis <strong>signez</strong> dans le cadre ci-dessous. Pour{' '}
@@ -122,6 +142,7 @@ async function Contenu({
           </p>
           <CadreSignature
             url={vue.urlEmbarquee}
+            evenements={vue.evenementsCadre}
             confirmer={confirmerSignature.bind(null, jeton)}
             renouveler={renouvelerSignature.bind(null, jeton)}
           />

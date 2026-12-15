@@ -75,7 +75,7 @@ export function SecretWebhook({
         <ConfirmDialog
           trigger="Régénérer le secret"
           title="Régénérer le secret du webhook"
-          message="L’ancien secret cessera aussitôt de fonctionner : Documenso sera refusé tant que le nouveau n’aura pas été collé dans son webhook."
+          message="L’ancien secret cessera aussitôt de fonctionner : l’outil de signature sera refusé tant que le nouveau n’aura pas été collé dans son webhook."
           confirmLabel="Régénérer"
           action={confirmerEtGenerer}
         />
@@ -85,7 +85,7 @@ export function SecretWebhook({
         <div className="mt-3">
           <Banner tone="success" title="Nouveau secret du webhook">
             <p>
-              Collez-le maintenant dans le champ « Secret » du webhook Documenso. Il est affiché{' '}
+              Collez-le maintenant dans le secret du webhook de l’outil de signature. Il est affiché{' '}
               <strong>une seule fois</strong> : cet écran ne pourra plus le montrer.
             </p>
             {/* Sélectionnable d'un geste, sans bouton « copier » : le

@@ -29,6 +29,8 @@ import type { Mailer } from '@/services/notify'
 import { applySignatureStatus } from './apply'
 import { envoyerCourriel } from './courriels'
 import { getSignatureConnector } from './registry'
+import { prestataireParId } from './catalogue'
+import type { SignatureAffichage, SignatureEvenementsCadre } from '@/core/signature/connector'
 
 /**
  * Le secret qui signe les sessions client et protège les empreintes de code.
@@ -254,7 +256,13 @@ export interface VueClient {
   empreinte: string
   pdfSigneDisponible: boolean
   urlEmbarquee: string | null
+  /** comment la page montre `urlEmbarquee` : le cadre de l'outil, ou un lien vers un nouvel onglet */
+  affichage: SignatureAffichage
+  /** les messages du cadre de l'outil, pour la page ; vides en nouvel onglet */
+  evenementsCadre: SignatureEvenementsCadre
 }
+
+const SANS_EVENEMENTS: SignatureEvenementsCadre = { signe: [], refuse: [], erreur: [] }
 
 const STATUTS: Record<string, VueClient['statut']> = {
   EN_ATTENTE: 'A_SIGNER',
@@ -289,6 +297,7 @@ export async function lireVueClient(
   const vide: VueClient = {
     etat: 'INCONNU', document: null, statut: 'A_SIGNER', signeLe: null, refuseLe: null,
     motifRefus: '', empreinte: '', pdfSigneDisponible: false, urlEmbarquee: null,
+    affichage: 'CADRE', evenementsCadre: SANS_EVENEMENTS,
   }
 
   const lu = await lienEtDemande(lienId)
@@ -308,13 +317,26 @@ export async function lireVueClient(
   const archive = await prisma.signatureRequest.count({ where: { craId: lien.craId, NOT: { signedPdf: null } } })
 
   let urlEmbarquee: string | null = null
+  let affichage: SignatureAffichage = 'CADRE'
+  let evenementsCadre = SANS_EVENEMENTS
   if (statut === 'A_SIGNER' && lien.jetonSignataire !== '') {
     const connector = deps.connector !== undefined ? deps.connector : await getSignatureConnector()
     if (connector !== null) {
-      urlEmbarquee = connector.urlEmbarquee(lien.jetonSignataire, {
-        nom: demande.signataireNom,
-        email: demande.signataireEmail,
-      })
+      // Un outil hors catalogue (le double des tests) garde le cadre et
+      // n'écoute aucun message : la page se met à jour par le balayage.
+      const prestataire = prestataireParId(connector.provider)
+      affichage = prestataire?.affichage ?? 'CADRE'
+      evenementsCadre = prestataire !== null && affichage === 'CADRE' ? prestataire.evenementsCadre : SANS_EVENEMENTS
+      try {
+        urlEmbarquee = await connector.urlEmbarquee(lien.jetonSignataire, {
+          nom: demande.signataireNom,
+          email: demande.signataireEmail,
+        })
+      } catch {
+        // L'outil n'a pas rendu de lien : la page montre le document sans
+        // cadre, et le client peut revenir plus tard.
+        urlEmbarquee = null
+      }
     }
   }
 
@@ -328,6 +350,8 @@ export async function lireVueClient(
     empreinte: demande.empreinte,
     pdfSigneDisponible: statut === 'SIGNE' && archive > 0,
     urlEmbarquee,
+    affichage,
+    evenementsCadre,
   }
 }
 

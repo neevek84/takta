@@ -108,7 +108,7 @@ export function createFakeSignatureConnector(): FakeSignatureConnector {
       annulations.push(externalId)
     },
 
-    urlEmbarquee(jeton) {
+    async urlEmbarquee(jeton) {
       return `https://signature.double/embed/sign/${jeton}`
     },
   }

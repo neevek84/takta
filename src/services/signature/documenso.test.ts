@@ -262,9 +262,9 @@ describe('download, renouveler, annuler', () => {
 })
 
 describe('urlEmbarquee', () => {
-  it('pointe /embed/sign/{jeton} sur l instance, avec nom et adresse verrouillés et refus permis', () => {
+  it('pointe /embed/sign/{jeton} sur l instance, avec nom et adresse verrouillés et refus permis', async () => {
     const { c } = connecteur()
-    const url = c.urlEmbarquee('jeton-1', { nom: 'Jeanne Martin', email: 'jeanne@client.test' })
+    const url = await c.urlEmbarquee('jeton-1', { nom: 'Jeanne Martin', email: 'jeanne@client.test' })
     const [adresse, fragment] = url.split('#')
     expect(adresse).toBe(`${BASE}/embed/sign/jeton-1`)
     const options = JSON.parse(decodeURIComponent(Buffer.from(fragment!, 'base64').toString('utf8')))

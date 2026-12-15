@@ -69,7 +69,7 @@ describe('getSignatureConnector', () => {
     const connecteur = await getSignatureConnector()
     // L'URL embarquée est la seule sortie du connecteur qui ne touche pas au
     // réseau : elle dit sur quelle instance il pointe.
-    expect(connecteur?.urlEmbarquee('j', { nom: 'N', email: 'n@x.test' })).toMatch(
+    expect(await connecteur?.urlEmbarquee('j', { nom: 'N', email: 'n@x.test' })).toMatch(
       /^https:\/\/ecran\.documenso\.test\/embed\/sign\/j#/,
     )
   })

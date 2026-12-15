@@ -29,6 +29,7 @@ vi.mock('./actions', () => ({
   rafraichirSignature: vi.fn(),
   annulerEnvoiAction: vi.fn(),
   copierLienClient: vi.fn(),
+  deposerPdfSigneAction: vi.fn(),
 }))
 
 // eslint-disable-next-line import/first -- `vi.mock` est hissé au-dessus des imports.
@@ -274,5 +275,34 @@ describe('annulation, historique et courriels non partis', () => {
       }),
     )
     expect(document.body.textContent).toContain('2 courriels du circuit de signature n’ont pas pu partir')
+  })
+
+  describe('mode manuel : dépôt du PDF signé', () => {
+    const signature = (status: string, archive: boolean) => ({
+      provider: 'documenso', status, numero: 1, motifRefus: '', sentAt: new Date(),
+      relances: 0, lastRelanceAt: null, abandoned: false, archive,
+    })
+
+    it('CRA envoyé hors outil : propose de déposer et valider', async () => {
+      await rendre(unCra())
+      expect(screen.getByRole('button', { name: 'Déposer et valider le CRA' })).toBeTruthy()
+      expect(screen.getByLabelText('PDF signé par un autre moyen').getAttribute('type')).toBe('file')
+    })
+
+    it('CRA validé sans archive : propose de déposer seulement', async () => {
+      await rendre(unCra({ status: 'VALIDE' }))
+      expect(screen.getByRole('button', { name: 'Déposer le PDF signé' })).toBeTruthy()
+    })
+
+    it('rien à déposer pendant une signature en cours, ni sur une archive existante, ni sur un brouillon', async () => {
+      await rendre(unCra({ signature: signature('EN_ATTENTE', false) }))
+      expect(screen.queryByLabelText('PDF signé par un autre moyen')).toBeNull()
+      cleanup()
+      await rendre(unCra({ status: 'VALIDE', signature: signature('SIGNE', true) }))
+      expect(screen.queryByLabelText('PDF signé par un autre moyen')).toBeNull()
+      cleanup()
+      await rendre(unCra({ status: 'BROUILLON' }))
+      expect(screen.queryByLabelText('PDF signé par un autre moyen')).toBeNull()
+    })
   })
 })

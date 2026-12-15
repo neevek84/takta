@@ -74,9 +74,12 @@ export function verifyWebhookSignature(
  * deux longueurs égales, et comparer les longueurs d'abord révélerait celle du
  * secret.
  */
-export function verifierSecretDocumenso(header: string, secret: string): boolean {
+export function verifierSecretPartage(header: string, secret: string): boolean {
   if (secret === '' || header === '') return false
   const a = createHash('sha256').update(header, 'utf8').digest()
   const b = createHash('sha256').update(secret, 'utf8').digest()
   return timingSafeEqual(a, b)
 }
+
+/** Ancien nom, gardé pour les appelants existants : Documenso n'est qu'un cas. */
+export const verifierSecretDocumenso = verifierSecretPartage

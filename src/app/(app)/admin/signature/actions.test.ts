@@ -3,16 +3,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const {
   requireUser,
   revalidatePath,
-  enregistrerConnexionDocumenso,
-  retirerConnexionDocumenso,
+  enregistrerConnexion,
+  retirerConnexion,
   genererSecretWebhook,
   testerConfigurationSignature,
   vueReglagesSignature,
 } = vi.hoisted(() => ({
   requireUser: vi.fn(),
   revalidatePath: vi.fn(),
-  enregistrerConnexionDocumenso: vi.fn(),
-  retirerConnexionDocumenso: vi.fn(),
+  enregistrerConnexion: vi.fn(),
+  retirerConnexion: vi.fn(),
   genererSecretWebhook: vi.fn(),
   testerConfigurationSignature: vi.fn(),
   vueReglagesSignature: vi.fn(),
@@ -31,8 +31,8 @@ vi.mock('@/auth', () => ({
 }))
 vi.mock('next/cache', () => ({ revalidatePath }))
 vi.mock('@/services/signature/reglages', () => ({
-  enregistrerConnexionDocumenso,
-  retirerConnexionDocumenso,
+  enregistrerConnexion,
+  retirerConnexion,
   genererSecretWebhook,
   testerConfigurationSignature,
   vueReglagesSignature,
@@ -57,8 +57,8 @@ function form(champs: Record<string, string>): FormData {
 beforeEach(() => {
   requireUser.mockReset().mockResolvedValue({ id: 'u1', role: 'ADMIN' })
   revalidatePath.mockReset()
-  enregistrerConnexionDocumenso.mockReset().mockResolvedValue({ ok: true })
-  retirerConnexionDocumenso.mockReset().mockResolvedValue(undefined)
+  enregistrerConnexion.mockReset().mockResolvedValue({ ok: true })
+  retirerConnexion.mockReset().mockResolvedValue(undefined)
   genererSecretWebhook.mockReset().mockResolvedValue(SECRET_FICTIF)
   testerConfigurationSignature.mockReset().mockResolvedValue({ ok: true, verifications: [] })
   vueReglagesSignature.mockReset().mockResolvedValue({
@@ -79,8 +79,8 @@ describe('chaque action exige le rôle d administration', () => {
     requireUser.mockResolvedValue({ id: 'u2', role: 'CONSULTANT' })
     await expect(appel()).rejects.toThrow()
 
-    expect(enregistrerConnexionDocumenso).not.toHaveBeenCalled()
-    expect(retirerConnexionDocumenso).not.toHaveBeenCalled()
+    expect(enregistrerConnexion).not.toHaveBeenCalled()
+    expect(retirerConnexion).not.toHaveBeenCalled()
     expect(genererSecretWebhook).not.toHaveBeenCalled()
     expect(testerConfigurationSignature).not.toHaveBeenCalled()
   })
@@ -88,7 +88,7 @@ describe('chaque action exige le rôle d administration', () => {
   it.each(ACTIONS)('%s refuse sans session', async (_nom, appel) => {
     requireUser.mockRejectedValue(new Error('NEXT_REDIRECT'))
     await expect(appel()).rejects.toThrow()
-    expect(enregistrerConnexionDocumenso).not.toHaveBeenCalled()
+    expect(enregistrerConnexion).not.toHaveBeenCalled()
     expect(genererSecretWebhook).not.toHaveBeenCalled()
   })
 })
@@ -97,8 +97,9 @@ describe('enregistrerSignature', () => {
   it('transmet l URL et la clé au service, au nom de la session', async () => {
     const r = await enregistrerSignature(null, form({ baseUrl: ' https://sign.invalid ', apiKey: ` ${CLE_FICTIVE} ` }))
 
-    expect(enregistrerConnexionDocumenso).toHaveBeenCalledWith({
+    expect(enregistrerConnexion).toHaveBeenCalledWith({
       userId: 'u1',
+      prestataire: 'documenso',
       baseUrl: 'https://sign.invalid',
       apiKey: CLE_FICTIVE,
     })
@@ -107,13 +108,13 @@ describe('enregistrerSignature', () => {
   })
 
   it('rend les refus du service', async () => {
-    enregistrerConnexionDocumenso.mockResolvedValue({ ok: false, erreurs: ["La clé d'API est requise."] })
+    enregistrerConnexion.mockResolvedValue({ ok: false, erreurs: ["La clé d'API est requise."] })
     const r = await enregistrerSignature(null, form({ baseUrl: 'https://sign.invalid', apiKey: '' }))
     expect(r).toEqual({ ok: false, erreurs: ["La clé d'API est requise."] })
   })
 
   it('expurge la clé saisie d un message d erreur', async () => {
-    enregistrerConnexionDocumenso.mockRejectedValue(new Error(`échec avec ${CLE_FICTIVE}`))
+    enregistrerConnexion.mockRejectedValue(new Error(`échec avec ${CLE_FICTIVE}`))
     const r = await enregistrerSignature(null, form({ baseUrl: 'https://sign.invalid', apiKey: CLE_FICTIVE }))
     expect(r).toMatchObject({ ok: false })
     expect(JSON.stringify(r)).not.toContain(CLE_FICTIVE)
@@ -123,7 +124,7 @@ describe('enregistrerSignature', () => {
 describe('deconnecterSignature', () => {
   it('retire l identifiant au nom de la session', async () => {
     await deconnecterSignature()
-    expect(retirerConnexionDocumenso).toHaveBeenCalledWith({ userId: 'u1' })
+    expect(retirerConnexion).toHaveBeenCalledWith({ userId: 'u1' })
     expect(revalidatePath).toHaveBeenCalledWith('/admin/signature')
   })
 })

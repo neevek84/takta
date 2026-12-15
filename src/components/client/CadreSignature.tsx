@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import type { SignatureEvenementsCadre } from '@/core/signature/connector'
 
 /**
- * Le cadre Documenso, embarqué. Il **n'est cru sur rien** : ses messages ne
+ * Le cadre de l'outil de signature, embarqué. Les messages qu'il poste sont
+ * propres à chaque outil : la page reçoit leur traduction (`evenements`) du
+ * catalogue. Il **n'est cru sur rien** : ses messages ne
  * servent qu'à afficher « merci » et à demander au serveur de relire l'état
  * chez le prestataire (`confirmer`). La transition du CRA n'en dépend pas.
  *
@@ -13,10 +16,12 @@ import { useRouter } from 'next/navigation'
  */
 export function CadreSignature({
   url,
+  evenements,
   confirmer,
   renouveler,
 }: {
   url: string
+  evenements: SignatureEvenementsCadre
   confirmer: () => Promise<void>
   renouveler: () => Promise<void>
 }) {
@@ -41,11 +46,13 @@ export function CadreSignature({
     async function ecouter(e: MessageEvent) {
       if (e.origin !== origine || e.source !== cadre.current?.contentWindow) return
       const action = (e.data as { action?: unknown } | null)?.action
-      if (action === 'document-completed' || action === 'document-rejected') {
-        setMessage(action === 'document-completed' ? 'Merci, votre signature est enregistrée.' : 'Votre refus est transmis.')
+      if (typeof action !== 'string') return
+      const signe = evenements.signe.includes(action)
+      if (signe || evenements.refuse.includes(action)) {
+        setMessage(signe ? 'Merci, votre signature est enregistrée.' : 'Votre refus est transmis.')
         await tenter(confirmer)
         router.refresh()
-      } else if (action === 'document-error') {
+      } else if (evenements.erreur.includes(action)) {
         setMessage('Le document n’a pas pu s’afficher. Nous renouvelons le lien de signature…')
         await tenter(renouveler)
         router.refresh()
@@ -53,7 +60,7 @@ export function CadreSignature({
     }
     window.addEventListener('message', ecouter)
     return () => window.removeEventListener('message', ecouter)
-  }, [url, confirmer, renouveler, router])
+  }, [url, evenements, confirmer, renouveler, router])
 
   return (
     <section aria-label="Signature du document" className="flex flex-col gap-2">
