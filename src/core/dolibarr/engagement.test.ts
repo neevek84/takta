@@ -4,6 +4,7 @@ import {
   engagementVerrouille,
   libelleChoixEngagement,
   libelleEngagement,
+  provenanceEngagement,
   tjmTenuParDolibarr,
 } from './engagement'
 
@@ -35,6 +36,14 @@ describe('engagementVerrouille', () => {
     for (const source of ENGAGEMENT_SOURCES.filter((s) => s !== 'MANUEL')) {
       expect(engagementVerrouille(source), source).toBe(true)
     }
+  })
+})
+
+describe('provenanceEngagement', () => {
+  it('accorde l article avec le document', () => {
+    expect(provenanceEngagement('DOLIBARR_PROPALE')).toBe('de la propale Dolibarr')
+    expect(provenanceEngagement('DOLIBARR_COMMANDE')).toBe('de la commande Dolibarr')
+    expect(provenanceEngagement('DOLIBARR_PROJET')).toBe('du projet Dolibarr')
   })
 })
 

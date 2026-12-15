@@ -147,7 +147,7 @@ describe('LigneForm', () => {
     expect(container.querySelector('input[name="joursVendus"]')).toBeNull()
     expect(screen.getByLabelText('TJM (€)')).toHaveProperty('readOnly', false)
     expect(container.querySelector('input[name="tjmEuros"]')).not.toBeNull()
-    expect(document.body.textContent).toContain('Jours vendus repris de la projet Dolibarr')
+    expect(document.body.textContent).toContain('Jours vendus repris du projet Dolibarr')
   })
 
   it('dit en toutes lettres d où viennent ces chiffres', () => {

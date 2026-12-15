@@ -25,6 +25,22 @@ export function libelleEngagement(source: EngagementSource): string {
   return LIBELLES[source]
 }
 
+const PROVENANCES: Record<EngagementSource, string> = {
+  MANUEL: 'de la saisie locale',
+  DOLIBARR_PROPALE: 'de la propale Dolibarr',
+  DOLIBARR_COMMANDE: 'de la commande Dolibarr',
+  DOLIBARR_PROJET: 'du projet Dolibarr',
+}
+
+/**
+ * La source précédée de son article contracté : « de la propale », « du
+ * projet ». Écrire « de la » devant `libelleEngagement` donnait « de la projet
+ * Dolibarr ».
+ */
+export function provenanceEngagement(source: EngagementSource): string {
+  return PROVENANCES[source]
+}
+
 /**
  * Les mêmes sources, telles qu'un menu déroulant les propose.
  *

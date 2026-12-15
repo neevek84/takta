@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
 import { Select } from '@/components/ui/Select'
 import { GestionPrestation } from './GestionPrestation'
-import { libelleEngagement, tjmTenuParDolibarr } from '@/core/dolibarr/engagement'
+import { provenanceEngagement, tjmTenuParDolibarr } from '@/core/dolibarr/engagement'
 import type { DisplayUnit, EngagementSource } from '@/core/types'
 
 /**
@@ -98,8 +98,8 @@ export function LigneForm({
 
       {reprise && (
         <p className="text-xs text-muted">
-          {tjmFige ? 'Jours vendus et TJM repris' : 'Jours vendus repris'} de la{' '}
-          {libelleEngagement(line.engagementSource)} : ils se modifient dans Dolibarr, qui en reste
+          {tjmFige ? 'Jours vendus et TJM repris' : 'Jours vendus repris'}{' '}
+          {provenanceEngagement(line.engagementSource)} : ils se modifient dans Dolibarr, qui en reste
           maître. L’application ne modifie jamais un document commercial.
         </p>
       )}

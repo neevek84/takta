@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { prisma } from '@/db/client'
-import { engagementVerrouille, libelleEngagement, tjmTenuParDolibarr } from '@/core/dolibarr/engagement'
+import { engagementVerrouille, provenanceEngagement, tjmTenuParDolibarr } from '@/core/dolibarr/engagement'
 // Trois chaînes, pas un import du service Dolibarr : `services/missions` ne
 // dépend pas du connecteur, et ne doit pas commencer à le faire pour afficher
 // une étiquette.
@@ -378,7 +378,7 @@ export async function updateLine(args: {
       // Le document est **nommé** : « la propale » sur un engagement repris
       // d'une commande enverrait chercher au mauvais endroit.
       message:
-        `${chiffres} de cette prestation proviennent de la ${libelleEngagement(source)} ` +
+        `${chiffres} de cette prestation proviennent ${provenanceEngagement(source)} ` +
         'à laquelle elle est rattachée. Modifiez-les dans Dolibarr, qui en reste maître : ' +
         'l’application ne modifie jamais un document commercial.',
     }
