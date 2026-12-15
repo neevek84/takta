@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
@@ -39,12 +40,27 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+/**
+ * Ouvre le mode réglages du rail et chacun de ses groupes. Les liens de
+ * réglage n'entrent dans l'arbre d'accessibilité qu'une fois leur groupe
+ * déplié : c'est le parcours réel de l'utilisateur qui est rejoué ici.
+ */
+async function deplierLesReglages(): Promise<void> {
+  const bascule = screen.getByRole('button', { name: 'Réglages' })
+  if (bascule.getAttribute('aria-expanded') !== 'true') await userEvent.click(bascule)
+  for (const nom of ['Moi', 'Mon activité', 'Connexions', 'Avancé']) {
+    const groupe = screen.getByRole('button', { name: nom })
+    if (groupe.getAttribute('aria-expanded') !== 'true') await userEvent.click(groupe)
+  }
+}
+
 describe('navigation de l application', () => {
   it('mène à l écran de supervision de la synchronisation', async () => {
     // Sans ce lien, l'écran existe et personne ne peut l'atteindre : les
     // divergences et les échecs resteraient invisibles jusqu'à ce qu'on
     // connaisse l'URL par cœur.
     render(await AppLayout({ children: null }))
+    await deplierLesReglages()
 
     const lien = screen.getByRole('link', { name: 'Synchro' })
     expect(lien.getAttribute('href')).toBe('/admin/sync')
@@ -54,6 +70,7 @@ describe('navigation de l application', () => {
     // Les avertissements vivent dans l'outil, pas seulement dans un courriel
     // qu'on n'a pas lu : encore faut-il pouvoir ouvrir l'écran qui les porte.
     render(await AppLayout({ children: null }))
+    await deplierLesReglages()
 
     const lien = screen.getByRole('link', { name: 'Supervision' })
     expect(lien.getAttribute('href')).toBe('/admin/supervision')
@@ -61,6 +78,7 @@ describe('navigation de l application', () => {
 
   it('mène à l écran des abonnements sortants', async () => {
     render(await AppLayout({ children: null }))
+    await deplierLesReglages()
 
     const lien = screen.getByRole('link', { name: 'Abonnements' })
     expect(lien.getAttribute('href')).toBe('/admin/webhooks')
@@ -72,6 +90,7 @@ describe('navigation de l application', () => {
     // lien d'un écran existant aussi — c'est exactement ce qui manquait quand
     // un plan a proposé de remplacer la liste des liens au lieu de l'étendre.
     render(await AppLayout({ children: null }))
+    await deplierLesReglages()
 
     const racine = path.join(__dirname, 'admin')
     const ecrans = readdirSync(racine, { withFileTypes: true })
@@ -112,6 +131,7 @@ describe('navigation de l application', () => {
     // C'est l'écran par lequel la clé d'API se saisit : sans lien, le
     // connecteur ne peut pas être configuré du tout.
     render(await AppLayout({ children: null }))
+    await deplierLesReglages()
 
     const lien = screen.getByRole('link', { name: 'Dolibarr' })
     expect(lien.getAttribute('href')).toBe('/admin/dolibarr')

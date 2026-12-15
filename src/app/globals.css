@@ -5,54 +5,54 @@
    rendu dans un `<style>` hors couche (`themeStylesheet`, lot 1f), qui
    l'emporte sur les valeurs d'`@layer theme` produites ici. Ces valeurs-là ne
    servent qu'au cas où la base est injoignable, et n'ont donc à porter qu'un
-   seul thème : Encre clair, qui est le défaut depuis le lot 1g.
+   seul thème : Atelier clair, le défaut depuis la refonte de décembre 2026.
    Bloc `@theme` classique, jamais en mode « inline » : les utilitaires
    doivent référencer `var(--color-…)` pour que le thème enregistré les change
    sans reconstruction. Voir la décision en tête du plan 1e. */
 @theme {
-  --color-page: #eaf2ef;
+  --color-page: #f6f7f6;
   --color-surface: #ffffff;
-  --color-off: #dbe8e3;
-  --color-off-strong: #c8dad4;
+  --color-off: #eef0ef;
+  --color-off-strong: #e1e5e3;
 
-  --color-ink: #12211d;
-  --color-ink-deep: #0a1512;
-  --color-muted: #485853;
+  --color-ink: #111917;
+  --color-ink-deep: #0a0f0e;
+  --color-muted: #56625e;
   /* Une encre teal très sombre, jamais du blanc : l'accent d'Encre est vif et
      clair, et le blanc n'y tiendrait pas 4,5:1. */
-  --color-on-accent: #031c18;
-  --color-on-dark: #eaf2ef;
+  --color-on-accent: #ffffff;
+  --color-on-dark: #f6f7f6;
 
-  --color-accent: #0e9480;
-  --color-accent-dark: #0b7566;
-  --color-link: #0a6355;
-  --color-rule: #aec5bd;
-  --color-focus: #0b7566;
+  --color-accent: #0b6b5e;
+  --color-accent-dark: #0a4e45;
+  --color-link: #0b6b5e;
+  --color-rule: #d5dbd8;
+  --color-focus: #0b6b5e;
   /* L'aplat d'une case saisie — la teinte de l'accent ramenée à la clarté d'un
      aplat. Le chiffre du jour se pose dessus en `--color-ink` : l'accent
      pleine force ne lui laissait que 4,41:1 ici, et 1,71:1 sur le versant
      sombre. Voir `saisie` dans `src/core/theme/tokens.ts`. */
-  --color-saisie: #51c9b2;
+  --color-saisie: #6cc4b2;
 
-  --color-success: #dff0e2;
-  --color-success-ink: #1e5232;
-  --color-success-edge: #98c9a8;
-  --color-warning: #fbecd0;
+  --color-success: #e3f2ee;
+  --color-success-ink: #0a4e45;
+  --color-success-edge: #9fcfc4;
+  --color-warning: #fff4df;
   --color-warning-ink: #6b4708;
   --color-warning-edge: #e5bf72;
-  --color-danger: #fbe3dc;
-  --color-danger-ink: #7f2c17;
-  --color-danger-edge: #e8a894;
-  --color-info: #dfebef;
-  --color-info-ink: #24454f;
-  --color-info-edge: #aac6ce;
+  --color-danger: #fceae3;
+  --color-danger-ink: #8a3214;
+  --color-danger-edge: #ecc0af;
+  --color-info: #e4ecf8;
+  --color-info-ink: #1f3f7a;
+  --color-info-edge: #b0c4e6;
 
   /* Le prévisionnel a sa teinte, pas une opacité de l'accent. La bordure est
      nettement plus sombre que le fond : c'est un marqueur non chromatique, et
      il doit tenir 3:1 jusque sur le fond des fériés. */
-  --color-prevu: #f2b544;
-  --color-prevu-ink: #4a2f05;
-  --color-prevu-edge: #7c5500;
+  --color-prevu: #f9dca0;
+  --color-prevu-ink: #5a3c05;
+  --color-prevu-edge: #8f5a00;
 
   /* Palette catégorielle : distingue des prestations entre elles, sans porter
      aucun jugement. Étalonnée au lot 1f pour se distinguer aussi des fonds qui

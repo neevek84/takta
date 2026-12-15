@@ -6,7 +6,14 @@ import { prisma } from '@/db/client'
 import { ENTITY_CRA } from '@/core/sync/policy'
 import { createClient } from './clients'
 import { createMission, createLine } from './missions'
-import { getOrCreateCra, transitionCra, listCrasSuivi, updateInvoiceTracking, getCra } from './cra'
+import {
+  getOrCreateCra,
+  transitionCra,
+  listCrasSuivi,
+  updateInvoiceTracking,
+  getCra,
+  compterCrasParEtat,
+} from './cra'
 import { InvalidTransitionError } from '@/core/cra/state-machine'
 import { ETATS_SUIVI } from '@/core/cra/etat-suivi'
 import type { CraStatus } from '@/core/types'
@@ -830,5 +837,35 @@ describe('listCrasSuivi', () => {
     const cras = await listCrasSuivi('suivi-u1', { etats: ['ENVOYE'] })
 
     expect(cras.map((c) => c.id)).toEqual(['a-moi'])
+  })
+})
+
+describe('compterCrasParEtat', () => {
+  it('compte chaque état du suivi, facturé compris, et ne voit que ses CRA', async () => {
+    await getOrCreateCra(userId, missionId, '2026-01')
+    const envoye = await getOrCreateCra(userId, missionId, '2026-02')
+    await prisma.cra.update({ where: { id: envoye.id }, data: { status: 'ENVOYE' } })
+    const facture = await getOrCreateCra(userId, missionId, '2026-03')
+    await prisma.cra.update({
+      where: { id: facture.id },
+      data: { status: 'VALIDE', invoiceNumber: 'FA-1' },
+    })
+
+    expect(await compterCrasParEtat(userId)).toEqual({
+      BROUILLON: 1,
+      ENVOYE: 1,
+      VALIDE: 0,
+      REFUSE: 0,
+      FACTURE: 1,
+    })
+    expect((await compterCrasParEtat(userId, '2026-02')).ENVOYE).toBe(1)
+    expect((await compterCrasParEtat(userId, '2026-02')).BROUILLON).toBe(0)
+    expect(await compterCrasParEtat('personne')).toEqual({
+      BROUILLON: 0,
+      ENVOYE: 0,
+      VALIDE: 0,
+      REFUSE: 0,
+      FACTURE: 0,
+    })
   })
 })

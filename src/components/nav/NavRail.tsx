@@ -7,10 +7,12 @@ import { usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import {
   IconeCharge,
+  IconeChevron,
   IconeCra,
   IconeMissions,
   IconeReglages,
   IconeSaisie,
+  IconeTravail,
   type Icone,
 } from '@/components/ui/icons'
 import { cn } from '@/lib/cn'
@@ -29,35 +31,63 @@ const TRAVAIL: { href: string; label: string; icone: Icone }[] = [
 ]
 
 /**
- * Les écrans de réglage, et l'écran de profil. `layout.test.tsx` lit
- * `src/app/(app)/admin/` pour exiger un lien par écran : cette liste
- * **s'étend**, elle ne se remplace pas.
+ * Les écrans de réglage, rangés en quatre groupes repliables. `layout.test.tsx`
+ * lit `src/app/(app)/admin/` pour exiger un lien par écran : un écran ajouté
+ * doit trouver sa place dans l'un de ces groupes.
  *
  * « Mon profil » vient en tête, et il n'est pas sous `/admin/` : c'est le seul
- * du tiroir qu'un consultant a le droit d'ouvrir, et ce qu'il porte — son
- * utilisateur Dolibarr, son agenda — n'appartient qu'à lui.
+ * que le consultant a le droit d'ouvrir, et ce qu'il porte n'appartient qu'à
+ * lui. Les libellés restent ceux que la navigation affichait déjà : quatre
+ * tests et l'habitude des utilisateurs les cherchent par ce nom-là.
  *
- * Deux libellés seulement changent, et ce sont les deux qui nommaient la route
- * plutôt que ce que la personne contrôle : « Admin » → « Règles de saisie »,
- * « Thème » → « Apparence ». Les cinq autres gardent leur nom exact — la clé
- * d'API Dolibarr, le client OAuth Google, la file de synchronisation, les
- * abonnements sortants et la supervision ne se saisissent ni ne se consultent
- * nulle part ailleurs, et quatre tests les cherchent par ce nom-là.
+ * Le regroupement suit la refonte « Atelier » : ce qui me concerne, ce qui
+ * règle mon activité, ce qui branche d'autres outils, et ce qu'on n'ouvre
+ * qu'en cas de besoin.
  */
-const REGLAGES = [
-  { href: '/profil', label: 'Mon profil' },
-  { href: '/admin/saisie', label: 'Règles de saisie' },
-  { href: '/admin/theme', label: 'Apparence' },
-  { href: '/admin/dolibarr', label: 'Dolibarr' },
-  { href: '/admin/signature', label: 'Signature' },
-  { href: '/admin/courriel', label: 'Courriel' },
-  { href: '/admin/google', label: 'Google' },
-  { href: '/admin/sync', label: 'Synchro' },
-  { href: '/admin/webhooks', label: 'Abonnements' },
-  { href: '/admin/supervision', label: 'Supervision' },
-  { href: '/admin/donnees', label: 'Données' },
-  { href: '/admin/comptes', label: 'Comptes' },
+export const GROUPES_REGLAGES = [
+  {
+    id: 'moi',
+    label: 'Moi',
+    entrees: [
+      { href: '/profil', label: 'Mon profil' },
+      { href: '/admin/theme', label: 'Apparence' },
+    ],
+  },
+  {
+    id: 'activite',
+    label: 'Mon activité',
+    entrees: [{ href: '/admin/saisie', label: 'Règles de saisie' }],
+  },
+  {
+    id: 'connexions',
+    label: 'Connexions',
+    entrees: [
+      { href: '/admin/dolibarr', label: 'Dolibarr' },
+      { href: '/admin/signature', label: 'Signature' },
+      { href: '/admin/courriel', label: 'Courriel' },
+      { href: '/admin/google', label: 'Google' },
+    ],
+  },
+  {
+    id: 'avance',
+    label: 'Avancé',
+    entrees: [
+      { href: '/admin/sync', label: 'Synchro' },
+      { href: '/admin/webhooks', label: 'Abonnements' },
+      { href: '/admin/supervision', label: 'Supervision' },
+      { href: '/admin/donnees', label: 'Données' },
+      { href: '/admin/comptes', label: 'Comptes' },
+    ],
+  },
 ] as const
+
+/** Le groupe de réglages auquel appartient la route, ou `null` hors des réglages. */
+export function groupeDeLaRoute(pathname: string): string | null {
+  for (const groupe of GROUPES_REGLAGES) {
+    if (groupe.entrees.some((e) => estActif(pathname, e.href))) return groupe.id
+  }
+  return null
+}
 
 /**
  * La route courante active-t-elle cette entrée ?
@@ -135,26 +165,49 @@ function classesDuLien(actif: boolean, onglet = false): string {
  */
 export function NavRail({ onSignOut }: { onSignOut: () => Promise<void> }) {
   const pathname = usePathname()
+  const groupeCourant = groupeDeLaRoute(pathname)
+
   /**
-   * Déplié dans le rail, replié dans la barre basse — et l'état repart de la
-   * largeur à chaque changement de route.
+   * Le rail a deux modes. **Travail** : les quatre écrans du quotidien, et
+   * « Réglages » en bas. **Réglages** : un clic sur « Réglages » fait monter
+   * les réglages dans le rail, et les quatre écrans du travail se replient en
+   * une seule ligne, « Mon travail », qui se redéplie d'un clic.
    *
-   * Dans le rail, des écrans de réglage cachés derrière un geste
-   * supplémentaire sont des écrans qu'on oublie d'ouvrir. Sur téléphone, le
-   * même état déplié produit tout autre chose : le tiroir y est un panneau
-   * flottant de 224 × 427 points, soit 31 % de l'écran couverts dès la
-   * première peinture de **chaque** page, que rien ne refermait sinon un
-   * second appui. Le plan l'interdit en toutes lettres.
+   * Sur téléphone, le même état ouvre le tiroir posé au-dessus de la barre
+   * basse : les onglets du travail y restent visibles, rien ne se replie.
    *
-   * L'état initial est donc `false` et non la largeur : le rendu serveur ne
-   * connaît pas l'écran, et poser `true` y ferait clignoter le panneau sur
-   * téléphone. L'effet le déplie au premier rendu client sur écran large.
+   * L'état initial est `false` : le rendu serveur ne connaît pas l'écran, et
+   * poser `true` y ferait clignoter le tiroir sur téléphone. L'effet ouvre le
+   * mode réglages au premier rendu client, sur écran large, quand la route
+   * est un écran de réglage — et le referme sur toute autre route.
    */
   const [ouvert, setOuvert] = useState(false)
+  const [large, setLarge] = useState(false)
+  /** « Mon travail » déplié pendant le mode réglages. */
+  const [travailDeplie, setTravailDeplie] = useState(false)
+  /** Les groupes dépliés : celui de la page ouverte, et ceux qu'on a ouverts. */
+  const [deplies, setDeplies] = useState<ReadonlySet<string>>(
+    () => new Set(groupeCourant === null ? [] : [groupeCourant]),
+  )
 
   useEffect(() => {
-    setOuvert(window.matchMedia(RAIL_MEDIA).matches)
-  }, [pathname])
+    const estLarge = window.matchMedia(RAIL_MEDIA).matches
+    setLarge(estLarge)
+    setOuvert(estLarge && groupeCourant !== null)
+    setTravailDeplie(false)
+    setDeplies(new Set(groupeCourant === null ? [] : [groupeCourant]))
+  }, [pathname, groupeCourant])
+
+  const basculeGroupe = (id: string) =>
+    setDeplies((avant) => {
+      const apres = new Set(avant)
+      if (apres.has(id)) apres.delete(id)
+      else apres.add(id)
+      return apres
+    })
+
+  // Le travail se replie seulement sur le rail, et seulement en mode réglages.
+  const travailReplie = ouvert && !travailDeplie
 
   return (
     <div
@@ -166,15 +219,12 @@ export function NavRail({ onSignOut }: { onSignOut: () => Promise<void> }) {
       }}
       className={cn(
         'fixed inset-x-0 bottom-0 z-20 flex items-stretch gap-1 border-t border-rule bg-surface px-2 py-1',
-        'md:static md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:gap-4',
+        'md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:items-stretch md:gap-2 md:overflow-y-auto',
         'md:border-t-0 md:border-r md:px-3 md:py-4',
       )}
     >
-      {/* Le logotype, sur écran large seulement. Sur téléphone, le rail
-          devient une barre d'onglets en bas de l'écran : y poser une marque
-          coûterait la hauteur d'une cible tactile pour ne rien apprendre à
-          personne. `aria-hidden` parce que le nom du produit n'aide pas à
-          naviguer — il n'est pas un point de repère, il est un décor. */}
+      {/* Le logotype, sur écran large seulement : sur téléphone il coûterait
+          la hauteur d'une cible tactile pour ne rien apprendre à personne. */}
       <div className="hidden md:mb-2 md:block md:px-2">
         <img src="/takta.svg" alt="" aria-hidden="true" className="h-6 w-auto" />
       </div>
@@ -184,7 +234,32 @@ export function NavRail({ onSignOut }: { onSignOut: () => Promise<void> }) {
           largeur que les quatre onglets du travail réunis — 41,4 points
           chacun, sous la cible tactile de 44 que ce lot s'engage à tenir. */}
       <nav aria-label="Travail" className="min-w-0 flex-[4] md:flex-none">
-        <ul className="flex items-stretch gap-1 md:flex-col md:gap-1">
+        {/* La ligne « Mon travail » n'existe que sur le rail, en mode
+            réglages : sur téléphone, les onglets restent toujours visibles. */}
+        {ouvert && (
+          <button
+            type="button"
+            aria-expanded={travailDeplie}
+            onClick={() => setTravailDeplie((etat) => !etat)}
+            className={cn(
+              'touch-target hidden w-full items-center gap-2 rounded-md bg-off px-3 text-sm font-medium text-ink md:flex',
+              'hover:bg-off-strong',
+            )}
+          >
+            <IconeTravail className="shrink-0" />
+            <span className="flex-1 text-left">Mon travail</span>
+            <IconeChevron
+              className={cn('shrink-0 text-muted transition-transform', travailDeplie && 'rotate-90')}
+            />
+          </button>
+        )}
+        <ul
+          className={cn(
+            'flex items-stretch gap-1 md:flex-col md:gap-1',
+            travailReplie && 'md:hidden',
+            ouvert && travailDeplie && 'md:mt-1 md:pl-2',
+          )}
+        >
           {TRAVAIL.map((entree) => (
             <li key={entree.href} className="min-w-0 flex-1 md:flex-none">
               <Link
@@ -201,7 +276,15 @@ export function NavRail({ onSignOut }: { onSignOut: () => Promise<void> }) {
         </ul>
       </nav>
 
-      <nav aria-label="Réglages" className="relative min-w-0 flex-[1] md:flex-none">
+      <nav
+        aria-label="Réglages"
+        className={cn(
+          'relative min-w-0 flex-[1] md:flex md:flex-none md:flex-col',
+          // En mode travail, « Réglages » se pose en bas du rail ; en mode
+          // réglages, il monte sous « Mon travail » et prend la place.
+          ouvert ? 'md:border-t md:border-rule md:pt-2' : 'md:mt-auto',
+        )}
+      >
         <button
           type="button"
           aria-expanded={ouvert}
@@ -210,41 +293,58 @@ export function NavRail({ onSignOut }: { onSignOut: () => Promise<void> }) {
           // Le même habillage que les quatre onglets du travail, et non une
           // copie de ses classes : deux écritures divergeaient dès la première
           // correction de largeur.
-          className={classesDuLien(false, true)}
+          className={cn(classesDuLien(false, true), ouvert && 'md:font-semibold md:text-ink')}
         >
           <IconeReglages className="shrink-0" />
           Réglages
         </button>
 
-        {/* Le repli est porté par l'attribut `hidden`, et pas seulement par la
-            classe du même nom. Une version antérieure affirmait ici que le
-            tiroir replié « n'est que masqué » et que ses `<a>` restaient
-            atteignables : c'est faux — `display:none` les retire de l'arbre
-            d'accessibilité et de l'ordre de tabulation, exactement comme un
-            démontage. Le contrôle de couverture des écrans de réglage
-            (`layout.test.tsx`) ne le voyait pas, faute de feuille de style en
-            test. L'attribut, lui, se voit partout : le garde-fou tombe
-            désormais si quelqu'un replie le tiroir par défaut sur le rail. */}
+        {/* Le panneau : sur téléphone, un tiroir posé au-dessus de la barre
+            basse ; sur le rail, la suite du rail. Il est retiré par l'attribut
+            `hidden` — que l'environnement de test honore — dès qu'il n'a rien
+            à montrer : tiroir fermé sur téléphone. Sur le rail, il reste là
+            pour porter la déconnexion et l'offre de source, et seuls les
+            groupes se replient. */}
         <div
-          hidden={!ouvert}
+          hidden={!ouvert && !large}
           className={cn(
-            'absolute right-0 bottom-full mb-1 w-56 rounded-md border border-rule bg-surface p-2 shadow-card',
-            'md:static md:mb-0 md:w-auto md:border-0 md:bg-transparent md:p-0 md:shadow-none',
+            'absolute right-0 bottom-full mb-1 max-h-[70dvh] w-64 overflow-y-auto rounded-md border border-rule bg-surface p-2 shadow-card',
+            'md:static md:mb-0 md:max-h-none md:w-auto md:overflow-visible md:border-0 md:bg-transparent md:p-0 md:shadow-none',
           )}
         >
-          <ul className="flex flex-col gap-1">
-            {REGLAGES.map((entree) => (
-              <li key={entree.href}>
-                <Link
-                  href={entree.href}
-                  aria-current={estActif(pathname, entree.href) ? 'page' : undefined}
-                  className={classesDuLien(estActif(pathname, entree.href))}
-                >
-                  {entree.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div hidden={!ouvert} className="flex flex-col gap-0.5 md:mt-1">
+            {GROUPES_REGLAGES.map((groupe) => {
+              const deplie = deplies.has(groupe.id)
+              return (
+                <div key={groupe.id}>
+                  <button
+                    type="button"
+                    aria-expanded={deplie}
+                    onClick={() => basculeGroupe(groupe.id)}
+                    className="touch-target flex w-full items-center gap-2 rounded-md px-2 text-sm font-medium text-ink hover:bg-off"
+                  >
+                    <IconeChevron
+                      className={cn('shrink-0 text-muted transition-transform', deplie && 'rotate-90')}
+                    />
+                    {groupe.label}
+                  </button>
+                  <ul hidden={!deplie} className="flex flex-col gap-0.5 pl-4">
+                    {groupe.entrees.map((entree) => (
+                      <li key={entree.href}>
+                        <Link
+                          href={entree.href}
+                          aria-current={estActif(pathname, entree.href) ? 'page' : undefined}
+                          className={classesDuLien(estActif(pathname, entree.href))}
+                        >
+                          {entree.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })}
+          </div>
 
           <form action={onSignOut} className="mt-2 border-t border-rule pt-2">
             <Button variant="quiet" type="submit" className="w-full justify-start">
@@ -272,10 +372,8 @@ export function NavRail({ onSignOut }: { onSignOut: () => Promise<void> }) {
               Code source
             </a>{' '}
             · {LICENCE}
-            {/* La version dit ce qui tourne. Une image deployee ne le dit pas :
-                l'interface du NAS n'affiche que son identifiant local, qui ne
-                correspond a aucune empreinte du registre. Rien du tout quand
-                elle n'a pas ete figee — une version fausse serait pire. */}
+            {/* La version dit ce qui tourne. Rien du tout quand elle n'a pas
+                été figée — une version fausse serait pire. */}
             {version() !== '' && <> · v{version()}</>}
           </p>
         </div>

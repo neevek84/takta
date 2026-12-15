@@ -25,8 +25,10 @@ LABEL org.opencontainers.image.title="takta" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/neevek84/takta" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
-COPY --from=builder /app/.next/standalone ./
-COPY --from=builder /app/.next/static ./.next/static
+# `--chown` : le serveur tourne en `node` (voir USER plus bas) et Next écrit
+# son cache sous .next/cache à l'exécution.
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 # `output: 'standalone'` ne trace que les modules importés par le code : les
 # fichiers statiques de public/ n'y entrent jamais. Sans ce COPY, manifeste,
 # service worker et icônes renvoient 404 dans l'image — le manifeste n'est pas
@@ -52,6 +54,10 @@ COPY --from=builder /app/src/core/crypto ./src/core/crypto
 # Next n'inclut pas puisqu'aucun code applicatif ne l'importe. Ce COPY
 # ecrase/complete le sous-ensemble deja pose par .next/standalone ci-dessus.
 COPY --from=builder /app/node_modules ./node_modules
+# Pas de root : une faille d'exécution de code dans le serveur ne doit pas
+# hériter des droits root du conteneur. L'image n'écrit nulle part hors de
+# .next/cache (la base est Postgres, sans volume monté sur l'application).
+USER node
 EXPOSE 3000
 # Applique les migrations Postgres commitees (prisma/migrations/) puis
 # demarre le serveur standalone. Echoue fort si `migrate deploy` echoue :

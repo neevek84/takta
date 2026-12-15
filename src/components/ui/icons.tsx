@@ -3,14 +3,18 @@ import {
   Briefcase,
   CalendarDays,
   ChartNoAxesColumn,
+  ChevronLeft,
+  ChevronRight,
   Check,
   CircleDashed,
   CircleSlash,
   Clock,
   Diamond,
+  Ellipsis,
   FileText,
   Hourglass,
   Info,
+  LayoutGrid,
   Minus,
   Receipt,
   Send,
@@ -98,3 +102,11 @@ export const IconeCharge = fabrique(ChartNoAxesColumn, 'charge', 16)
 export const IconeMissions = fabrique(Briefcase, 'missions', 16)
 export const IconeCra = fabrique(FileText, 'cra', 16)
 export const IconeReglages = fabrique(Settings, 'reglages', 16)
+/** Le groupe « Mon travail », replié quand le rail passe en mode réglages. */
+export const IconeTravail = fabrique(LayoutGrid, 'travail', 16)
+/** Le chevron d'un groupe repliable : tourné d'un quart quand il est déplié. */
+export const IconeChevron = fabrique(ChevronRight, 'chevron', 14)
+/** Mois précédent, en miroir du chevron. */
+export const IconeChevronGauche = fabrique(ChevronLeft, 'chevron-gauche', 16)
+/** Le menu des actions rares (« Plus d'actions »). */
+export const IconePlus = fabrique(Ellipsis, 'plus', 16)

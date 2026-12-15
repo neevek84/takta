@@ -51,6 +51,14 @@ describe('page de connexion', () => {
       'ada@example.com',
     )
   })
+
+  it('après trop d’échecs, dit d’attendre plutôt que « mot de passe incorrect »', async () => {
+    render(await LoginPage({ searchParams: Promise.resolve({ erreur: 'limite', email: 'ada@example.com' }) }))
+
+    const bandeau = screen.getByRole('alert')
+    expect(bandeau.textContent).toContain('Trop d’essais infructueux')
+    expect(bandeau.textContent).not.toContain('incorrect')
+  })
 })
 
 describe('le premier démarrage', () => {

@@ -22,15 +22,15 @@ describe('FiltreEtats', () => {
     render(<FiltreEtats etats={['BROUILLON', 'ENVOYE', 'REFUSE']} month={undefined} />)
 
     for (const nom of ['Brouillon', 'Envoyé', 'Validé', 'Refusé', 'Facturé']) {
-      expect(screen.getByRole('checkbox', { name: nom })).toBeTruthy()
+      expect(screen.getByRole('button', { name: nom })).toBeTruthy()
     }
   })
 
-  it('coche ce qui est actif, decoche le reste', () => {
+  it('active ce qui est actif, desactive le reste', () => {
     render(<FiltreEtats etats={['BROUILLON', 'ENVOYE', 'REFUSE']} month={undefined} />)
 
-    expect((screen.getByRole('checkbox', { name: 'Envoyé' }) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByRole('checkbox', { name: 'Validé' }) as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByRole('button', { name: 'Envoyé' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Validé' }).getAttribute('aria-pressed')).toBe('false')
   })
 
   // Ce qu'on regarde vit dans l'adresse : c'est ce qui rend le filtrage
@@ -38,7 +38,7 @@ describe('FiltreEtats', () => {
   it('ecrit le choix dans l adresse', async () => {
     render(<FiltreEtats etats={['ENVOYE']} month={undefined} />)
 
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Facturé' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Facturé' }))
 
     expect(push).toHaveBeenCalledWith('/cra?etats=ENVOYE%2CFACTURE')
   })
@@ -48,8 +48,33 @@ describe('FiltreEtats', () => {
   it('ecrit un parametre vide quand tout est decoche', async () => {
     render(<FiltreEtats etats={['ENVOYE']} month={undefined} />)
 
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Envoyé' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyé' }))
 
     expect(push).toHaveBeenCalledWith('/cra?etats=')
+  })
+
+  // Une pastille desactivee dit encore ce qu'elle masque.
+  it('montre le nombre de CRA de chaque etat, actif ou non', () => {
+    render(
+      <FiltreEtats
+        etats={['ENVOYE']}
+        month={undefined}
+        comptes={{ BROUILLON: 2, ENVOYE: 1, VALIDE: 4, REFUSE: 0, FACTURE: 7 }}
+      />,
+    )
+
+    const valide = screen.getByRole('button', { name: 'Validé (4)' })
+    expect(valide.getAttribute('aria-pressed')).toBe('false')
+    expect(valide.textContent).toBe('Validé4')
+  })
+
+  // Actif ou non ne se dit pas par la seule teinte : chaque pastille porte
+  // l'icone de son etat, et l'etat actif est plein.
+  it('porte l icone de l etat', () => {
+    render(<FiltreEtats etats={['ENVOYE']} month={undefined} />)
+
+    expect(
+      screen.getByRole('button', { name: 'Envoyé' }).querySelector('[data-icone="envoye"]'),
+    ).not.toBeNull()
   })
 })
