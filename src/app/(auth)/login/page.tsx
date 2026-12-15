@@ -11,6 +11,8 @@ import { getGoogleOAuthClientView } from '@/services/google/oauth-client'
 import { retourApresConnexion, RETOUR_PAR_DEFAUT } from '@/core/oauth/retour-connexion'
 
 const MESSAGE_ECHEC = 'Adresse e-mail ou mot de passe incorrect.'
+const MESSAGE_LIMITE =
+  'Trop d’essais infructueux. Réessayez dans quinze minutes, ou réinitialisez votre mot de passe ci-dessous.'
 
 /**
  * Ce que dit un échec renvoyé par Auth.js lui-même, sur `pages.error`.
@@ -81,7 +83,9 @@ export default async function LoginPage({
           {cree !== undefined && (
             <Banner tone="success">Compte créé. Connectez-vous avec ces identifiants.</Banner>
           )}
-          {erreur !== undefined && <Banner tone="danger">{MESSAGE_ECHEC}</Banner>}
+          {erreur !== undefined && (
+            <Banner tone="danger">{erreur === 'limite' ? MESSAGE_LIMITE : MESSAGE_ECHEC}</Banner>
+          )}
           {/* `error` (sans accent) est le paramètre d'Auth.js, pas le nôtre :
               les deux coexistent parce qu'ils ne disent pas la même chose. */}
           {error !== undefined && <Banner tone="danger">{messageAuth(error)}</Banner>}

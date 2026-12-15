@@ -20,6 +20,8 @@ import {
   impactSuppressionClient,
   impactSuppressionMission,
   impactSuppressionPrestation,
+  missionGerablePar,
+  prestationAffectee,
   supprimerClient,
   supprimerMission,
   supprimerPrestation,
@@ -50,6 +52,7 @@ afterAll(async () => {
           'archivage-archive@test.local',
           'archivage-suppression@test.local',
           'archivage-voisin@test.local',
+          'archivage-gerable@test.local',
         ],
       },
     },
@@ -707,5 +710,32 @@ describe('le journal des suppressions', () => {
     await archiverPrestation({ userId, lineId: d.ligne.id, archive: true })
 
     expect(await readAuditSince({ since: avant })).toEqual([])
+  })
+})
+
+describe('missionGerablePar / prestationAffectee', () => {
+  it('ouvre une mission sans affectation, ou affectée au seul compte', async () => {
+    const client = await createClient('ARC Gerable')
+    const vide = await createMission({ clientId: client.id, label: 'ARC Vide' })
+    expect(await missionGerablePar(userId, vide.id)).toBe(true)
+
+    const mission = await createMission({ clientId: client.id, label: 'ARC Seul' })
+    const ligne = await createLine({ missionId: mission.id, userId, label: 'L', soldCentiemes: 100, tjmCents: 0 })
+    expect(await missionGerablePar(userId, mission.id)).toBe(true)
+    expect(await prestationAffectee(userId, ligne.id)).toBe(true)
+  })
+
+  it('refuse une mission où un autre compte est affecté, et une mission inconnue', async () => {
+    const autre = await prisma.user.create({
+      data: { email: 'archivage-gerable@test.local', name: 'B', passwordHash: 'x' },
+    })
+    const client = await createClient('ARC Partagee')
+    const mission = await createMission({ clientId: client.id, label: 'ARC Autre' })
+    const ligne = await createLine({ missionId: mission.id, userId: autre.id, label: 'L', soldCentiemes: 100, tjmCents: 0 })
+
+    expect(await missionGerablePar(userId, mission.id)).toBe(false)
+    expect(await missionGerablePar(autre.id, mission.id)).toBe(true)
+    expect(await prestationAffectee(userId, ligne.id)).toBe(false)
+    expect(await missionGerablePar(userId, 'inconnue')).toBe(false)
   })
 })

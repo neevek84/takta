@@ -106,6 +106,35 @@ async function correspondancesDeLaMission(
   return directes + cellules
 }
 
+/**
+ * La mission peut-elle être rangée, supprimée ou inspectée par ce compte ?
+ *
+ * Une mission n'a pas de propriétaire : elle appartient à ceux qui sont
+ * affectés à ses prestations. Le compte peut donc la gérer quand **aucun autre
+ * compte** n'y est affecté — sans quoi il archiverait, ou détruirait, le
+ * travail d'un autre. Une mission sans aucune affectation est gérable par tout
+ * compte connecté (elle n'est le travail de personne). L'administrateur, lui,
+ * passe par Administration · Données.
+ */
+export async function missionGerablePar(userId: string, missionId: string): Promise<boolean> {
+  const mission = await prisma.mission.findUnique({ where: { id: missionId }, select: { id: true } })
+  if (mission === null) return false
+  const autre = await prisma.assignment.findFirst({
+    where: { userId: { not: userId }, line: { missionId } },
+    select: { id: true },
+  })
+  return autre === null
+}
+
+/** La prestation est-elle affectée à ce compte ? */
+export async function prestationAffectee(userId: string, lineId: string): Promise<boolean> {
+  const affectation = await prisma.assignment.findUnique({
+    where: { lineId_userId: { lineId, userId } },
+    select: { id: true },
+  })
+  return affectation !== null
+}
+
 /** Ce que la suppression d'une mission détruirait. */
 export async function impactSuppressionMission(missionId: string): Promise<ImpactSuppression> {
   const mission = await prisma.mission.findUnique({ where: { id: missionId }, select: { id: true } })
