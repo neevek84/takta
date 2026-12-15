@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { buildMonthDays } from '@/core/month/build'
 import { DEFAULT_SLOTS } from '@/services/settings'
 import type { LineForGrid } from '@/services/missions'
@@ -721,9 +721,52 @@ describe('SaisieClient — calendrier', () => {
     })
   })
 
+  describe("l'en-tête de la saisie", () => {
+    it("ne garde qu'une action principale : générer le CRA", () => {
+      renderClient()
+      const generer = screen.getByRole('button', { name: 'Générer le CRA' })
+      const remplir = screen.getByRole('button', { name: 'Remplir le CRA' })
+      expect(generer.className).toContain('bg-accent')
+      expect(remplir.className).not.toContain('bg-accent')
+    })
+
+    it("range vider et exporter derrière « Plus d'actions »", () => {
+      renderClient()
+      const menu = screen.getByRole('button', { name: "Plus d'actions" })
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+      expect(screen.queryByRole('button', { name: 'Vider le CRA' })).toBeNull()
+
+      fireEvent.click(menu)
+      expect(menu.getAttribute('aria-expanded')).toBe('true')
+      expect(screen.getByRole('button', { name: 'Exporter le planning' })).toBeDefined()
+
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+    })
+
+    it('dit la portée par un groupe à deux choix, le choix actif par aria-pressed', () => {
+      renderClient()
+      const groupe = screen.getByRole('group', { name: 'Prestations affichées' })
+      const cette = within(groupe).getByRole('button', { name: 'Cette prestation' })
+      const toutes = within(groupe).getByRole('button', { name: 'Toutes les prestations' })
+      expect(cette.getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(toutes)
+      expect(toutes.getAttribute('aria-pressed')).toBe('true')
+      expect(cette.getAttribute('aria-pressed')).toBe('false')
+    })
+
+    it('affiche les chiffres de la prestation au-dessus du calendrier', () => {
+      renderClient()
+      const chiffres = screen.getByTestId('chiffres-l1')
+      expect(within(chiffres).getByTestId('chiffre-vendus').textContent).toContain('30')
+      expect(within(chiffres).getByTestId('chiffre-reste').textContent).toContain('Reste')
+    })
+  })
+
   describe('Vider le CRA', () => {
     it('demande confirmation avant de rien retirer', () => {
       renderClient()
+      fireEvent.click(screen.getByRole('button', { name: "Plus d'actions" }))
       fireEvent.click(screen.getByRole('button', { name: 'Vider le CRA' }))
 
       expect(screen.getByRole('button', { name: 'Confirmer le vidage' })).toBeDefined()
@@ -732,6 +775,7 @@ describe('SaisieClient — calendrier', () => {
 
     it('renonce sans rien retirer', () => {
       renderClient()
+      fireEvent.click(screen.getByRole('button', { name: "Plus d'actions" }))
       fireEvent.click(screen.getByRole('button', { name: 'Vider le CRA' }))
       fireEvent.click(screen.getByRole('button', { name: 'Annuler le vidage' }))
 
@@ -743,6 +787,7 @@ describe('SaisieClient — calendrier', () => {
       viderMois.mockResolvedValue({ supprimees: 22, verrouille: false })
       renderClient()
 
+      fireEvent.click(screen.getByRole('button', { name: "Plus d'actions" }))
       fireEvent.click(screen.getByRole('button', { name: 'Vider le CRA' }))
       fireEvent.click(screen.getByRole('button', { name: 'Confirmer le vidage' }))
 
@@ -756,6 +801,7 @@ describe('SaisieClient — calendrier', () => {
       viderMois.mockResolvedValue({ supprimees: 0, verrouille: true })
       renderClient()
 
+      fireEvent.click(screen.getByRole('button', { name: "Plus d'actions" }))
       fireEvent.click(screen.getByRole('button', { name: 'Vider le CRA' }))
       fireEvent.click(screen.getByRole('button', { name: 'Confirmer le vidage' }))
 
