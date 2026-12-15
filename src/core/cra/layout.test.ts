@@ -14,6 +14,7 @@ function document(nbLignes: number, joursParLigne = 2): CraDocument {
     id: `l${i}`,
     label: `Prestation ${i + 1}`,
     soldCentiemes: 3000,
+    displayUnit: 'JOUR' as const,
   }))
   const entries = lignes.flatMap((l) =>
     Array.from({ length: joursParLigne }, (_, j) => ({
@@ -21,6 +22,8 @@ function document(nbLignes: number, joursParLigne = 2): CraDocument {
       date: `2026-06-${String(j + 1).padStart(2, '0')}`,
       minutes: 480,
       minutesParJour: 480,
+      startMinute: 540,
+      endMinute: 1020,
       kind: 'REALISE' as const,
     })),
   )
@@ -144,6 +147,28 @@ describe('layoutCraDocument', () => {
     expect(contenu).toContain('Prestation 2')
     // Trois journées pleines par prestation.
     expect(contenu.filter((t) => t === formatJours(100))).toHaveLength(6)
+  })
+
+  it('écrit sous la quantité comment une journée partielle a été saisie', () => {
+    const doc = document(1, 3)
+    const [matin, heures] = doc.lignes[0]!.jours
+    Object.assign(matin!, { centiemes: 50, saisie: '½ AM' })
+    Object.assign(heures!, { centiemes: 44, saisie: '3h30' })
+
+    const page = layoutCraDocument(doc)[0]!
+    for (const [quantite, saisie] of [['0,50', '½ AM'], ['0,44', '3h30']] as const) {
+      const haut = page.texts.find((t) => t.text === quantite)!
+      const bas = page.texts.find((t) => t.text === saisie)!
+      expect(bas.y).toBeLessThan(haut.y)
+      expect(Math.abs(bas.x - haut.x)).toBeLessThan(10)
+    }
+    expect(extraireTextes(renderPdf([page])).join(' ')).toContain('½ AM')
+  })
+
+  it('compose encore un document figé avant que la façon de saisir n existe', () => {
+    const ancien = JSON.parse(JSON.stringify(document(1, 1))) as CraDocument
+    expect(ancien.lignes[0]!.jours[0]).not.toHaveProperty('saisie')
+    expect(layoutCraDocument(ancien)).toHaveLength(1)
   })
 
   it('imprime le total de chaque prestation et le total du mois', () => {

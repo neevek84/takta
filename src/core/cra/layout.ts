@@ -191,6 +191,15 @@ function tronquer(texte: string, largeurMax: number, size: number): string {
   return `${coupe.trimEnd()}…`
 }
 
+/**
+ * « ½ AM » et « ½ PM » font 2,612 cadratins en Helvetica, un tiers de plus que
+ * ce que `largeurApprox` en dit : dans une case de 18 points, l'écart suffit à
+ * coller le texte au bord.
+ */
+function largeurSaisie(saisie: string, size: number): number {
+  return saisie.startsWith('½') ? 2.612 * size : largeurApprox(saisie, size)
+}
+
 /** 0 = dimanche, comme `Date#getUTCDay`. Tout est calculé en UTC. */
 function jourDeLaSemaine(date: string): number {
   return new Date(`${date}T00:00:00.000Z`).getUTCDay()
@@ -339,11 +348,12 @@ function bandeDesJours(f: Feuille, doc: CraDocument, lignes: CraLigne[]): number
       color: T.muted,
     })
 
-    const parJour = new Map(ligne.jours.map((j) => [j.date, j.centiemes]))
+    const parJour = new Map(ligne.jours.map((j) => [j.date, j]))
     doc.joursDuMois.forEach((date, rang) => {
       const x = xCase(rang) + GOUTTIERE
       const w = LARGEUR_CASE - GOUTTIERE * 2
-      const centiemes = parJour.get(date)
+      const jour = parJour.get(date)
+      const centiemes = jour?.centiemes
       f.pave(x, y, w, HAUTEUR_CASE, {
         // Une case vide de week-end laisse voir le tapis : la remplir de blanc
         // reviendrait à l'effacer case par case.
@@ -355,7 +365,17 @@ function bandeDesJours(f: Feuille, doc: CraDocument, lignes: CraLigne[]): number
         radius: 2,
       })
       if (centiemes !== undefined) {
-        f.texteCentre(x + w / 2, y + 12.5, formatJours(centiemes), { size: 6.5, bold: true })
+        // La quantité en jours reste ce que le client additionne ; la façon
+        // dont elle a été saisie se lit dessous, quand ce n'est pas une
+        // journée entière.
+        const saisie = jour?.saisie
+        f.texteCentre(x + w / 2, y + (saisie === undefined ? 12.5 : 9), formatJours(centiemes), {
+          size: 6.5,
+          bold: true,
+        })
+        if (saisie !== undefined) {
+          f.texte(x + (w - largeurSaisie(saisie, 5.5)) / 2, y + 16, saisie, { size: 5.5 })
+        }
       }
     })
   })

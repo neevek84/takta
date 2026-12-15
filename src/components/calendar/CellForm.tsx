@@ -199,7 +199,13 @@ export function CellForm({
   )
   const [debut, setDebut] = useState(() => minutesToTimeInput(depart.startMinute))
   const [fin, setFin] = useState(() => minutesToTimeInput(depart.endMinute))
-  const [avecPause, setAvecPause] = useState(() => depart.pause !== undefined)
+  const [pauseCochee, setPauseCochee] = useState(() => depart.pause !== undefined)
+  /**
+   * Vrai dès que la personne a elle-même coché ou déplacé la pause. Tant que
+   * non, la pause n'est qu'une proposition : elle s'efface d'un bloc qui ne la
+   * contient pas, au lieu d'en retrancher une heure et de bloquer l'envoi.
+   */
+  const [pauseChoisie, setPauseChoisie] = useState(false)
   const pauseProposee = depart.pause ?? pauseReglage
   const [pauseDebut, setPauseDebut] = useState(() =>
     pauseProposee === undefined ? '' : minutesToTimeInput(pauseProposee.debutMinute),
@@ -273,6 +279,17 @@ export function CellForm({
   const finMinute = timeInputToMinutes(fin)
   const pauseDebutMinute = timeInputToMinutes(pauseDebut)
   const pauseFinMinute = timeInputToMinutes(pauseFin)
+  // Même règle que le serveur : strictement dans le bloc, et jamais sur un
+  // bloc de nuit.
+  const pauseDansLeBloc =
+    debutMinute !== null &&
+    finMinute !== null &&
+    pauseDebutMinute !== null &&
+    pauseFinMinute !== null &&
+    debutMinute < pauseDebutMinute &&
+    pauseDebutMinute < pauseFinMinute &&
+    pauseFinMinute < finMinute
+  const avecPause = pauseCochee && (pauseChoisie || pauseDansLeBloc)
   const dureePause =
     avecPause && pauseDebutMinute !== null && pauseFinMinute !== null
       ? Math.max(0, pauseFinMinute - pauseDebutMinute)
@@ -310,7 +327,8 @@ export function CellForm({
     // La case suit ce que `entryBounds` a réellement posé : une journée qui ne
     // tient pas pause comprise n'en porte pas, et la cocher retrancherait la
     // pause d'un bloc qui ne la contient pas.
-    setAvecPause(bornes.pause !== undefined)
+    setPauseCochee(bornes.pause !== undefined)
+    setPauseChoisie(false)
     setDebut(minutesToTimeInput(bornes.startMinute))
     setFin(minutesToTimeInput(bornes.endMinute))
   }
@@ -327,14 +345,7 @@ export function CellForm({
         setErreur('Indiquez les deux heures de la pause.')
         return
       }
-      // Même règle que le serveur : strictement dans le bloc, et jamais sur un
-      // bloc de nuit.
-      const dansLeBloc =
-        finMinute > debutMinute &&
-        debutMinute < pauseDebutMinute &&
-        pauseDebutMinute < pauseFinMinute &&
-        pauseFinMinute < finMinute
-      if (!dansLeBloc) {
+      if (!pauseDansLeBloc) {
         setErreur('La pause doit tomber entre le début et la fin.')
         return
       }
@@ -421,7 +432,10 @@ export function CellForm({
           <Checkbox
             label="Pause déjeuner"
             checked={avecPause}
-            onChange={(ev) => setAvecPause(ev.target.checked)}
+            onChange={(ev) => {
+              setPauseCochee(ev.target.checked)
+              setPauseChoisie(true)
+            }}
           />
           {avecPause && (
             <>
@@ -429,14 +443,20 @@ export function CellForm({
                 label="Début de la pause"
                 type="time"
                 value={pauseDebut}
-                onChange={(ev) => setPauseDebut(ev.target.value)}
+                onChange={(ev) => {
+                  setPauseDebut(ev.target.value)
+                  setPauseChoisie(true)
+                }}
                 className="w-32"
               />
               <Field
                 label="Fin de la pause"
                 type="time"
                 value={pauseFin}
-                onChange={(ev) => setPauseFin(ev.target.value)}
+                onChange={(ev) => {
+                  setPauseFin(ev.target.value)
+                  setPauseChoisie(true)
+                }}
                 className="w-32"
               />
             </>
