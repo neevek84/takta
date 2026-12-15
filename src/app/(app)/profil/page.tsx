@@ -5,6 +5,10 @@ import { getConnectionState } from '@/services/google/connect'
 import { identifiantDolibarrDe, suggestionDInstance } from '@/services/dolibarr/utilisateur'
 import { vueParDefautDe } from '@/services/saisie/vue-par-defaut'
 import { ProfilClient } from './ProfilClient'
+import { Card } from '@/components/ui/Card'
+import { Button } from '@/components/ui/Button'
+import { accesActifs } from '@/services/mcp/oauth'
+import { revoquerAssistants } from './actions'
 
 /**
  * L'écran qu'un `CONSULTANT` a le droit d'ouvrir — et le seul de ce lot.
@@ -26,11 +30,12 @@ export default async function ProfilPage({
   // retombe sur l'avertissement.
   const toneMessage = tone === 'success' ? 'success' : tone === 'danger' ? 'danger' : 'warning'
 
-  const [identifiant, suggestion, connection, vueParDefaut] = await Promise.all([
+  const [identifiant, suggestion, connection, vueParDefaut, assistants] = await Promise.all([
     identifiantDolibarrDe(user.id),
     suggestionDInstance(),
     getConnectionState(user.id),
     vueParDefautDe(user.id),
+    accesActifs(user.id),
   ])
 
   return (
@@ -46,6 +51,28 @@ export default async function ProfilPage({
         connection={connection}
         vueParDefaut={vueParDefaut}
       />
+      <div className="mt-6">
+        <Card title="Assistants connectés">
+          {assistants.length === 0 ? (
+            <p className="text-sm text-muted">Aucun assistant n’a accès à vos CRA.</p>
+          ) : (
+            <>
+              <ul className="mb-3 text-sm">
+                {assistants.map((a) => (
+                  <li key={`${a.nom}-${a.depuis.toISOString()}`}>
+                    {a.nom}, autorisé le {a.depuis.toLocaleDateString('fr-FR')}
+                  </li>
+                ))}
+              </ul>
+              <form action={revoquerAssistants}>
+                <Button type="submit" variant="danger">
+                  Couper tous les accès
+                </Button>
+              </form>
+            </>
+          )}
+        </Card>
+      </div>
     </PageShell>
   )
 }

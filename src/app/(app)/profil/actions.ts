@@ -2,7 +2,9 @@
 
 import { annoncer } from '@/services/annonce'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { requireUser } from '@/auth'
+import { revoquerAcces } from '@/services/mcp/oauth'
 import { disconnectGoogle } from '@/services/google/connect'
 import {
   definirIdentifiantDolibarr,
@@ -95,4 +97,20 @@ export async function enregistrerVueParDefaut(
   await definirVueParDefaut(user.id, brut)
   revalidatePath('/profil')
   return { ok: true, message: `La saisie s’ouvrira désormais sur la vue « ${LIBELLE_VUE[brut]} ».` }
+}
+
+/**
+ * Coupe tous les accès que ce compte a accordés à des assistants (claude.ai,
+ * Claude Code). Le jeton fixe `CRA_MCP_TOKEN`, lui, vit dans l'environnement
+ * et se change là.
+ */
+export async function revoquerAssistants(): Promise<void> {
+  const user = await requireUser()
+  const n = await revoquerAcces(user.id)
+  revalidatePath('/profil')
+  redirect(
+    `/profil?tone=success&message=${encodeURIComponent(
+      n === 0 ? 'Aucun accès à couper.' : 'Accès des assistants coupés. Ils devront demander à nouveau votre autorisation.',
+    )}`,
+  )
 }

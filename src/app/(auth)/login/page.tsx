@@ -8,6 +8,7 @@ import { aucunUtilisateur } from '@/services/auth/comptes'
 import { PremierAdminForm } from './PremierAdminForm'
 import { version } from '@/core/identite'
 import { getGoogleOAuthClientView } from '@/services/google/oauth-client'
+import { retourApresConnexion, RETOUR_PAR_DEFAUT } from '@/core/oauth/retour-connexion'
 
 const MESSAGE_ECHEC = 'Adresse e-mail ou mot de passe incorrect.'
 
@@ -34,9 +35,18 @@ function messageAuth(code: string): string {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ erreur?: string; email?: string; cree?: string; error?: string }>
+  searchParams: Promise<{
+    erreur?: string
+    email?: string
+    cree?: string
+    error?: string
+    callbackUrl?: string
+  }>
 }) {
-  const { erreur, email, cree, error } = await searchParams
+  const { erreur, email, cree, error, callbackUrl } = await searchParams
+  // Le retour vers l'écran de consentement OAuth, seule destination admise
+  // autre que la saisie (voir `retourApresConnexion`).
+  const retour = retourApresConnexion(callbackUrl)
   // Une instance neuve est murée : sans cet écran, il n'existe aucun moyen de
   // créer le premier compte sans terminal.
   const premierDemarrage = await aucunUtilisateur()
@@ -63,6 +73,7 @@ export default async function LoginPage({
       ) : (
       <Card>
         <form action={login} className="flex flex-col gap-3">
+          {retour !== RETOUR_PAR_DEFAUT && <input type="hidden" name="retour" value={retour} />}
           {/* Le retour de la création du premier compte. Conditionné aussi à
               l'existence d'un compte : un lien recopié, ou un retour arrière
               sur une instance encore vide, annoncerait sinon un compte qui
@@ -90,6 +101,7 @@ export default async function LoginPage({
       )}
       {clientGoogle !== null && (
         <form action={connexionGoogle} className="mt-3">
+          {retour !== RETOUR_PAR_DEFAUT && <input type="hidden" name="retour" value={retour} />}
           <Button type="submit">Se connecter avec Google</Button>
         </form>
       )}

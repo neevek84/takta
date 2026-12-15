@@ -145,7 +145,7 @@ describe('docker-compose.yml — les variables documentées atteignent le conten
     // Le déclenchement externe est optionnel : une installation qui n'expose
     // rien à l'extérieur est un état légitime, pas une panne. Le rendre
     // obligatoire empêcherait de démarrer une installation qui n'en veut pas.
-    for (const nom of ['SYNC_FLUSH_TOKEN', 'CRA_API_TOKEN']) {
+    for (const nom of ['SYNC_FLUSH_TOKEN', 'CRA_API_TOKEN', 'CRA_MCP_TOKEN', 'CRA_MCP_UTILISATEUR']) {
       expect(valeurCompose(nom) ?? '', `${nom} ne doit pas bloquer le démarrage`).not.toContain(':?')
     }
   })

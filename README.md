@@ -256,6 +256,8 @@ proprement la fonction correspondante au lieu d'empêcher le démarrage.
 | `CREDENTIALS_KEY` | oui, **même sans Google** | — |
 | `SYNC_FLUSH_TOKEN` | non | vide : `POST /api/sync/flush` fermé |
 | `CRA_API_TOKEN` | non | vide : l'API d'événements et le réveil de l'ordonnanceur restent fermés |
+| `CRA_MCP_TOKEN` | non | vide : le serveur MCP (`POST /api/mcp`) n'accepte que les jetons OAuth (claude.ai) |
+| `CRA_MCP_UTILISATEUR` | non | vide : le serveur MCP agit au nom du seul compte actif, et refuse s'il y en a plusieurs |
 | `SMTP_PASSWORD` | non | **repli** : la voie normale est l'écran *Administration · Courriel* (serveur, port, chiffrement, utilisateur, expéditeur et mot de passe chiffré, avec préréglages Google Workspace et Microsoft 365 et un envoi de test), dont le mot de passe l'emporte sur cette variable. Vide et rien à l'écran : seul un relais sans authentification peut envoyer |
 | `DOCUMENSO_URL`, `DOCUMENSO_API_KEY` | non | **repli** : la voie normale est l'écran *Administration · Signature*, qui l'emporte sur ces variables. Vides et rien à l'écran : pas de signature électronique (Documenso ≥ 2.0.0). Le circuit exige aussi **SMTP** : sans serveur de courriel, l'envoi pour signature est refusé (le client ne recevrait pas son code) |
 | `SIGNATURE_WEBHOOK_SECRET` | non | **repli** : le secret se génère normalement dans *Administration · Signature*, qui l'emporte. Vide et rien à l'écran : `POST /api/webhooks/signature` refuse tout. Doit être égal au secret déclaré dans le webhook Documenso |
@@ -590,6 +592,60 @@ n'expose pas son journal. Le réveil de l'ordonnanceur utilise le même jeton :
 
     curl -X POST -H "Authorization: Bearer $CRA_API_TOKEN" \
          http://localhost:3000/api/jobs/tick
+
+### Serveur MCP : travailler avec un assistant
+
+`POST /api/mcp` expose Takta à un assistant compatible MCP, en transport
+« Streamable HTTP » sans état. Deux façons d'entrer :
+
+- **claude.ai (web, Desktop, mobile)** : OAuth. Ajouter un connecteur
+  personnalisé avec l'adresse `https://<votre-takta>/api/mcp`, sans rien
+  d'autre. claude.ai s'inscrit seul, ouvre l'écran de connexion de Takta,
+  puis l'écran « Autoriser un assistant ». Le jeton porte le compte connecté.
+  Prérequis : `AUTH_URL` renseignée avec l'adresse publique en `https://`,
+  et l'instance joignable depuis Internet (plage d'Anthropic
+  `160.79.104.0/21`, à ne pas bloquer par un pare-feu ou Cloudflare Access).
+- **Claude Code, Claude Desktop par `mcp-remote`** : le jeton fixe
+  `CRA_MCP_TOKEN`, au nom du compte `CRA_MCP_UTILISATEUR` (vide : le seul
+  compte actif). Un jeton à lui, distinct de `CRA_API_TOKEN`, parce qu'il
+  écrit dans la saisie. Claude Code sait aussi passer par OAuth.
+
+Seules les adresses de retour de Claude (`https://claude.ai/api/mcp/auth_callback`
+et la boucle locale de Claude Code) sont admises à l'inscription : un tiers ne
+peut pas se faire remettre un accès. Désactiver un compte coupe ses accès OAuth.
+
+| Outil | Effet |
+|---|---|
+| `lister_prestations` | prestations, créneaux, engagement (vendu, réalisé, prévu, reste) |
+| `lire_saisies` | saisies entre deux dates (trois mois au plus) |
+| `saisir_temps` | pose, modifie ou supprime (quantité `0`) une saisie |
+| `cra_a_generer` | CRA d'un mois absents ou en brouillon |
+| `lister_cra`, `lire_cra` | suivi des CRA : état, réalisé, signature, facture |
+| `cra_en_souffrance` | envoyés sans retour (relances épuisées, demande expirée) |
+| `generer_cra` | génère le CRA brouillon, avec un choix explicite sur le prévisionnel |
+
+Les règles de l'écran tiennent : l'horloge du serveur décide du réalisé et du
+prévisionnel, un mois envoyé ou validé est fermé, le journal de preuve
+consigne chaque saisie. **L'envoi au client, la validation et le suivi de
+facture restent à l'écran** : aucun outil ne les fait.
+
+Claude Code avec le jeton fixe :
+
+    claude mcp add --transport http takta https://takta.example/api/mcp \
+      --header "Authorization: Bearer $CRA_MCP_TOKEN"
+
+Claude Desktop avec le jeton fixe (`claude_desktop_config.json`) :
+
+    {
+      "mcpServers": {
+        "takta": {
+          "command": "npx",
+          "args": ["-y", "mcp-remote", "https://takta.example/api/mcp",
+                   "--header", "Authorization:Bearer ${CRA_MCP_TOKEN}"],
+          "env": { "CRA_MCP_TOKEN": "…" }
+        }
+      }
+    }
 
 ### L'ordonnanceur porte sa propre horloge
 

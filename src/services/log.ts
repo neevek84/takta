@@ -40,6 +40,7 @@ export const VARIABLES_SECRETES = [
   'SIGNATURE_WEBHOOK_SECRET',
   'DOCUMENSO_API_KEY',
   'CRA_API_TOKEN',
+  'CRA_MCP_TOKEN',
   'SMTP_PASSWORD',
   // Pas un secret : l'adresse publique du site, que tout le monde connaît.
   // Elle est ici parce que le garde-fou dérivé de `.env.example` ne souffre
