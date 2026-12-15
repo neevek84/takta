@@ -523,12 +523,105 @@ export const THEME_ENCRE_SOMBRE: ThemeTokens = {
   ...CATEGORIES_SOMBRE,
 }
 
+
 /**
- * Palette de repli, et seule palette que `globals.css` déclare en dur. Encre
- * clair : c'est le thème qu'un poste sans préférence, ou une base vide, doit
- * obtenir.
+ * Atelier clair — le défaut depuis la refonte de décembre 2026.
+ *
+ * Le parti pris inverse celui d'Encre : le fond n'est plus teinté, il est
+ * neutre, et la couleur n'apparaît que là où elle dit quelque chose — l'action
+ * principale, le réalisé, le prévisionnel, le dépassement. L'accent redevient
+ * un teal **sombre** à texte blanc (6,4:1) : sur un fond neutre, c'est lui qui
+ * désigne le seul bouton plein d'un écran.
+ *
+ * Le teal du réalisé, l'ambre du prévisionnel et la rouille du dépassement
+ * restent ceux d'Encre, en teinte : seule leur clarté change, pour porter le
+ * chiffre du jour en `ink`.
  */
-export const DEFAULT_THEME: ThemeTokens = THEME_ENCRE_CLAIR
+export const THEME_ATELIER_CLAIR: ThemeTokens = {
+  page: '#f6f7f6',
+  surface: '#ffffff',
+  off: '#eef0ef',
+  offStrong: '#e1e5e3',
+
+  ink: '#111917',
+  inkDeep: '#0a0f0e',
+  muted: '#56625e',
+  onAccent: '#ffffff',
+  onDark: '#f6f7f6',
+
+  accent: '#0b6b5e',
+  accentDark: '#0a4e45',
+  link: '#0b6b5e',
+  rule: '#d5dbd8',
+  focus: '#0b6b5e',
+  saisie: '#6cc4b2',
+
+  success: '#e3f2ee',
+  successInk: '#0a4e45',
+  successEdge: '#9fcfc4',
+  warning: '#fff4df',
+  warningInk: '#6b4708',
+  warningEdge: '#e5bf72',
+  danger: '#fceae3',
+  dangerInk: '#8a3214',
+  dangerEdge: '#ecc0af',
+  info: '#e4ecf8',
+  infoInk: '#1f3f7a',
+  infoEdge: '#b0c4e6',
+
+  prevu: '#f9dca0',
+  prevuInk: '#5a3c05',
+  prevuEdge: '#8f5a00',
+
+  ...CATEGORIES_CLAIR,
+}
+
+/** Atelier sombre : le même parti pris, neutre, construit pour le versant sombre. */
+export const THEME_ATELIER_SOMBRE: ThemeTokens = {
+  page: '#111413',
+  surface: '#1a1f1d',
+  off: '#121614',
+  offStrong: '#040505',
+
+  ink: '#e6ebe9',
+  inkDeep: '#050707',
+  muted: '#9ba6a2',
+  onAccent: '#04211c',
+  onDark: '#e6ebe9',
+
+  accent: '#3fc9b0',
+  accentDark: '#2ba792',
+  link: '#5fd8c0',
+  rule: '#2c3431',
+  focus: '#5fd8c0',
+  saisie: '#1f6458',
+
+  success: '#14291c',
+  successInk: '#86d09a',
+  successEdge: '#294733',
+  warning: '#2b2513',
+  warningInk: '#e0bf6e',
+  warningEdge: '#4b3e1c',
+  danger: '#2c1b16',
+  dangerInk: '#f0a189',
+  dangerEdge: '#4e2f25',
+  info: '#16242a',
+  infoInk: '#a2c7d0',
+  infoEdge: '#2d454e',
+
+  prevu: '#743a20',
+  prevuInk: '#f3e3cf',
+  prevuEdge: '#dcaf64',
+
+  ...CATEGORIES_SOMBRE,
+}
+
+/**
+ * Palette de repli, et seule palette que `globals.css` déclare en dur. Atelier
+ * clair depuis la refonte : c'est le thème qu'un poste sans préférence, ou une
+ * base vide, doit obtenir. Une palette déjà enregistrée n'est pas touchée.
+ */
+export const DEFAULT_THEME: ThemeTokens = THEME_ATELIER_CLAIR
 
 /**
  * Nature d'un préréglage : sur quel versant du thème il peut être appliqué.
@@ -539,11 +632,13 @@ export const DEFAULT_THEME: ThemeTokens = THEME_ENCRE_CLAIR
 export type ThemeNature = 'clair' | 'sombre'
 
 export const THEME_PRESETS: ReadonlyArray<{
-  id: 'ENCRE_CLAIR' | 'ENCRE_SOMBRE' | 'CLAIR' | 'SOMBRE' | 'KREATIVPM'
+  id: 'ATELIER_CLAIR' | 'ATELIER_SOMBRE' | 'ENCRE_CLAIR' | 'ENCRE_SOMBRE' | 'CLAIR' | 'SOMBRE' | 'KREATIVPM'
   label: string
   nature: ThemeNature
   tokens: ThemeTokens
 }> = [
+  { id: 'ATELIER_CLAIR', label: 'Atelier clair', nature: 'clair', tokens: THEME_ATELIER_CLAIR },
+  { id: 'ATELIER_SOMBRE', label: 'Atelier sombre', nature: 'sombre', tokens: THEME_ATELIER_SOMBRE },
   { id: 'ENCRE_CLAIR', label: 'Encre clair', nature: 'clair', tokens: THEME_ENCRE_CLAIR },
   { id: 'ENCRE_SOMBRE', label: 'Encre sombre', nature: 'sombre', tokens: THEME_ENCRE_SOMBRE },
   { id: 'CLAIR', label: 'Neutre clair', nature: 'clair', tokens: THEME_CLAIR },
@@ -582,8 +677,8 @@ export interface ThemeConfig {
 
 export const DEFAULT_THEME_CONFIG: ThemeConfig = {
   mode: 'systeme',
-  clair: THEME_ENCRE_CLAIR,
-  sombre: THEME_ENCRE_SOMBRE,
+  clair: THEME_ATELIER_CLAIR,
+  sombre: THEME_ATELIER_SOMBRE,
 }
 
 export interface TokenPair {
@@ -892,13 +987,13 @@ export function chroma(hex: string): number {
  * rapidement et pas toujours en pleine attention : 15 retient une marge
  * confortable au-dessus du simple « perceptible », sans réduire l'espace des
  * teintes chaudes disponibles au point de ne plus pouvoir en placer six — la
- * palette livrée ci-dessous tient 17,27 au pire couple, au-dessus.
+ * palette livrée ci-dessous tient 16,44 au pire couple, au-dessus.
  *
  * Le chiffre est **mesuré**, sur toutes les `DISTINCTION_PAIRS` des cinq
  * préréglages, et il n'est annoncé qu'**une fois** ci-dessus : une seconde
  * copie se périmerait sans que le garde-fou la voie, ce qui est exactement ce
- * qui est arrivé. Le pire couple est désormais `saisie`/`offStrong` sur le
- * neutre clair — l'aplat de saisie contre le fond des fériés —, la liste des
+ * qui est arrivé. Le pire couple est désormais `catB`/`prevu` sur Atelier
+ * clair — la teinte sable contre l'ambre du prévisionnel —, la liste des
  * paires ayant cessé de s'arrêter aux six teintes catégorielles. Le 20,97
  * qu'annonçait ce commentaire datait du lot 1f — c'était l'écart de la palette
  * chaude du lot 1e, et il a survécu au remplacement complet de la palette.

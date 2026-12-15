@@ -9,6 +9,8 @@ import {
   THEME_KREATIVPM,
   THEME_CLAIR,
   THEME_SOMBRE,
+  THEME_ATELIER_CLAIR,
+  THEME_ATELIER_SOMBRE,
   THEME_ENCRE_CLAIR,
   THEME_ENCRE_SOMBRE,
   THEME_PRESETS,
@@ -50,6 +52,8 @@ const polarites = (issues: ThemeIssue[]): PolarityIssue[] =>
   issues.filter((i): i is PolarityIssue => i.kind === 'polarite')
 
 const PALETTES: ReadonlyArray<[string, ThemeTokens]> = [
+  ['Atelier clair', THEME_ATELIER_CLAIR],
+  ['Atelier sombre', THEME_ATELIER_SOMBRE],
   ['Encre clair', THEME_ENCRE_CLAIR],
   ['Encre sombre', THEME_ENCRE_SOMBRE],
   ['Clair', THEME_CLAIR],
@@ -72,10 +76,8 @@ describe('les préréglages Encre', () => {
     expect(findPolarityIssues(THEME_ENCRE_SOMBRE, 'sombre')).toEqual([])
   })
 
-  it('fait d’Encre le défaut, et garde KreativPM comme préréglage', () => {
-    expect(DEFAULT_THEME).toBe(THEME_ENCRE_CLAIR)
-    expect(DEFAULT_THEME_CONFIG.clair).toBe(THEME_ENCRE_CLAIR)
-    expect(DEFAULT_THEME_CONFIG.sombre).toBe(THEME_ENCRE_SOMBRE)
+  it('reste proposé comme préréglage, avec KreativPM', () => {
+    expect(THEME_PRESETS.map((p) => p.id)).toContain('ENCRE_CLAIR')
     expect(THEME_PRESETS.map((p) => p.id)).toContain('KREATIVPM')
   })
 
@@ -90,6 +92,37 @@ describe('les préréglages Encre', () => {
     ).toBeGreaterThanOrEqual(AA_TEXT_RATIO)
     // Et l'accent est bien plus lumineux que celui qu'il remplace.
     expect(lightness(THEME_ENCRE_CLAIR.accent)).toBeGreaterThan(lightness(THEME_CLAIR.accent) + 15)
+  })
+})
+
+/**
+ * Atelier — le défaut depuis la refonte de décembre 2026 : fond neutre, un
+ * seul accent sombre à texte blanc, la couleur réservée aux états du temps.
+ */
+describe('les préréglages Atelier', () => {
+  it('livre Atelier sans aucune anomalie de contraste', () => {
+    expect(findContrastIssues(THEME_ATELIER_CLAIR).map(describeContrastIssue)).toEqual([])
+    expect(findContrastIssues(THEME_ATELIER_SOMBRE).map(describeContrastIssue)).toEqual([])
+  })
+
+  it('respecte la polarité de chaque versant', () => {
+    expect(findPolarityIssues(THEME_ATELIER_CLAIR, 'clair')).toEqual([])
+    expect(findPolarityIssues(THEME_ATELIER_SOMBRE, 'sombre')).toEqual([])
+  })
+
+  it('fait d’Atelier le défaut', () => {
+    expect(DEFAULT_THEME).toBe(THEME_ATELIER_CLAIR)
+    expect(DEFAULT_THEME_CONFIG.clair).toBe(THEME_ATELIER_CLAIR)
+    expect(DEFAULT_THEME_CONFIG.sombre).toBe(THEME_ATELIER_SOMBRE)
+  })
+
+  // L'accent d'Atelier est sombre et porte du blanc : c'est le seul aplat
+  // plein d'un écran, et il doit se lire comme tel sur un fond neutre.
+  it('pose du blanc sur l’accent, à 4,5:1 au moins', () => {
+    expect(THEME_ATELIER_CLAIR.onAccent).toBe('#ffffff')
+    expect(
+      contrastRatio(THEME_ATELIER_CLAIR.onAccent, THEME_ATELIER_CLAIR.accent),
+    ).toBeGreaterThanOrEqual(AA_TEXT_RATIO)
   })
 })
 
@@ -112,25 +145,30 @@ describe('inventaire des jetons', () => {
     }
   })
 
-  it('prend Encre clair pour défaut, la marque n’étant plus qu’un préréglage', () => {
-    expect(DEFAULT_THEME).toEqual(THEME_ENCRE_CLAIR)
+  it('prend Atelier clair pour défaut, la marque n’étant plus qu’un préréglage', () => {
+    expect(DEFAULT_THEME).toEqual(THEME_ATELIER_CLAIR)
+    expect(DEFAULT_THEME).not.toEqual(THEME_ENCRE_CLAIR)
     expect(DEFAULT_THEME).not.toEqual(THEME_CLAIR)
     expect(DEFAULT_THEME).not.toEqual(THEME_KREATIVPM)
   })
 
-  it('expose les cinq préréglages annoncés, chacun avec son versant', () => {
+  it('expose les sept préréglages annoncés, chacun avec son versant', () => {
     expect(THEME_PRESETS.map((p) => [p.id, p.nature])).toEqual([
+      ['ATELIER_CLAIR', 'clair'],
+      ['ATELIER_SOMBRE', 'sombre'],
       ['ENCRE_CLAIR', 'clair'],
       ['ENCRE_SOMBRE', 'sombre'],
       ['CLAIR', 'clair'],
       ['SOMBRE', 'sombre'],
       ['KREATIVPM', 'clair'],
     ])
-    expect(THEME_PRESETS[0]!.tokens).toEqual(THEME_ENCRE_CLAIR)
-    expect(THEME_PRESETS[1]!.tokens).toEqual(THEME_ENCRE_SOMBRE)
-    expect(THEME_PRESETS[2]!.tokens).toEqual(THEME_CLAIR)
-    expect(THEME_PRESETS[3]!.tokens).toEqual(THEME_SOMBRE)
-    expect(THEME_PRESETS[4]!.tokens).toEqual(THEME_KREATIVPM)
+    expect(THEME_PRESETS[0]!.tokens).toEqual(THEME_ATELIER_CLAIR)
+    expect(THEME_PRESETS[1]!.tokens).toEqual(THEME_ATELIER_SOMBRE)
+    expect(THEME_PRESETS[2]!.tokens).toEqual(THEME_ENCRE_CLAIR)
+    expect(THEME_PRESETS[3]!.tokens).toEqual(THEME_ENCRE_SOMBRE)
+    expect(THEME_PRESETS[4]!.tokens).toEqual(THEME_CLAIR)
+    expect(THEME_PRESETS[5]!.tokens).toEqual(THEME_SOMBRE)
+    expect(THEME_PRESETS[6]!.tokens).toEqual(THEME_KREATIVPM)
   })
 
   // Le versant annoncé n'est pas une étiquette : c'est ce que `findConfigIssues`
@@ -146,8 +184,8 @@ describe('inventaire des jetons', () => {
   it('part de la préférence du système, avec les deux palettes livrées', () => {
     expect(DEFAULT_THEME_CONFIG).toEqual({
       mode: 'systeme',
-      clair: THEME_ENCRE_CLAIR,
-      sombre: THEME_ENCRE_SOMBRE,
+      clair: THEME_ATELIER_CLAIR,
+      sombre: THEME_ATELIER_SOMBRE,
     })
   })
 
@@ -558,6 +596,8 @@ describe('distinction de la palette catégorielle', () => {
       pires.set(nom, Math.round(pire * 100) / 100)
     }
     expect(Object.fromEntries(pires)).toEqual({
+      'Atelier clair': 16.44,
+      'Atelier sombre': 20.12,
       'Encre clair': 25.58,
       'Encre sombre': 20.12,
       Clair: 17.27,
@@ -616,13 +656,13 @@ describe('distinction de la palette catégorielle', () => {
       return (Math.floor(valeur * 100) / 100).toFixed(2).replace('.', ',')
     }
 
-    it('mesure 17,27 au pire couple, sur le neutre clair', () => {
+    it('mesure 16,44 au pire couple, sur Atelier clair', () => {
       const { distance, ou } = pireCouple()
-      expect(auCentieme(distance)).toBe('17,27')
+      expect(auCentieme(distance)).toBe('16,44')
       // Nommés, et tous : une valeur juste sur le mauvais couple ne dirait
       // rien, et n'en nommer qu'un parmi deux ex æquo ne mesurerait que
       // l'ordre de `THEME_PRESETS`. Trié, donc insensible à cet ordre.
-      expect(ou).toEqual(['CLAIR saisie/offStrong'])
+      expect(ou).toEqual(['ATELIER_CLAIR catB/prevu'])
       expect(distance).toBeGreaterThanOrEqual(MIN_CATEGORY_DISTANCE)
     })
 

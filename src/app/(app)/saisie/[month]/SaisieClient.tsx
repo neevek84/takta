@@ -1,11 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { MonthGrid } from '@/components/grid/MonthGrid'
 import { MonthCalendar } from '@/components/calendar/MonthCalendar'
 import { EngagementBar } from '@/components/grid/EngagementBar'
 import { BlocEngagement } from '@/components/grid/BlocEngagement'
+import { ChiffresEngagement } from '@/components/grid/ChiffresEngagement'
+import { IconePlus } from '@/components/ui/icons'
+import { cn } from '@/lib/cn'
 import { CellForm } from '@/components/calendar/CellForm'
 import { LineSelector } from '@/components/calendar/LineSelector'
 import { monthLabel } from '@/components/MonthNav'
@@ -513,30 +516,37 @@ export function SaisieClient(props: {
             effet visible apprend à l'utilisateur que l'interface ment. */}
         {(vue === 'CALENDRIER' || vue === 'TROIS_MOIS') && (
           <>
-            {/* Séparateur tracé par un filet et non par un aplat : un fond de
-                jeton doit porter une encre déclarée, ce que ce trait n'a pas. */}
-            <span className="mx-2 h-5 w-0 border-l border-rule" aria-hidden="true" />
 
             {/* Portée de **prestations**, jamais de temps : « Tout le mois »
                 annonçait une portée de temps quand la bascule choisit
                 d'afficher, ou non, les autres prestations en lecture seule à
                 côté de celle qu'on saisit. */}
-            <Button
-              type="button"
-              aria-pressed={!toutLeMois}
-              variant={toutLeMois ? 'secondary' : 'primary'}
-              onClick={() => setToutLeMois(false)}
+            {/* Un contrôle segmenté : deux choix exclusifs, d'un seul tenant.
+                Deux boutons pleins côte à côte se lisaient comme deux actions.
+                Le choix actif se dit par `aria-pressed` et par une surface
+                levée, jamais par la seule teinte. */}
+            <div
+              role="group"
+              aria-label="Prestations affichées"
+              className="inline-flex rounded-md border border-rule bg-off p-0.5"
             >
-              Cette prestation
-            </Button>
-            <Button
-              type="button"
-              aria-pressed={toutLeMois}
-              variant={toutLeMois ? 'primary' : 'secondary'}
-              onClick={() => setToutLeMois(true)}
-            >
-              Toutes les prestations
-            </Button>
+              <button
+                type="button"
+                aria-pressed={!toutLeMois}
+                onClick={() => setToutLeMois(false)}
+                className={segment(!toutLeMois)}
+              >
+                Cette prestation
+              </button>
+              <button
+                type="button"
+                aria-pressed={toutLeMois}
+                onClick={() => setToutLeMois(true)}
+                className={segment(toutLeMois)}
+              >
+                Toutes les prestations
+              </button>
+            </div>
           </>
         )}
 
@@ -570,7 +580,10 @@ export function SaisieClient(props: {
         <LineSelector lines={props.lines} lineId={lineId} onChange={setLineId} />
 
         {ligne !== undefined && (
-          <div className="flex flex-wrap gap-2">
+          // Une seule action principale, la génération du CRA : c'est là que
+          // mène tout l'écran. Remplir reste à portée ; vider et exporter, plus
+          // rares, passent dans « Plus d'actions ».
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             <Button
               type="button"
               onClick={async () => {
@@ -583,11 +596,9 @@ export function SaisieClient(props: {
             >
               Remplir le CRA
             </Button>
-            <Button type="button" onClick={() => setConfirmationVidage(true)}>
-              Vider le CRA
-            </Button>
             <Button
               type="button"
+              variant="primary"
               onClick={async () => {
                 // Figés dès le clic : `lineId` peut changer pendant l'attente
                 // du compte (sélecteur de prestation toujours actif), et le
@@ -619,9 +630,10 @@ export function SaisieClient(props: {
             >
               Générer le CRA
             </Button>
-            <Button type="button" onClick={() => setExportPlanning((ouvert) => !ouvert)}>
-              Exporter le planning
-            </Button>
+            <MenuActions
+              onVider={() => setConfirmationVidage(true)}
+              onExporter={() => setExportPlanning((ouvert) => !ouvert)}
+            />
           </div>
         )}
       </div>
@@ -706,6 +718,13 @@ export function SaisieClient(props: {
 
       {vue === 'CALENDRIER' && ligne !== undefined && (
         <>
+          {/* Les chiffres d'abord, en grand : combien de jours vendus, faits,
+              prévus, et ce qu'il reste. La réglette, sous la grille, les
+              reprend en proportion. */}
+          <ChiffresEngagement
+            line={ligne}
+            totals={props.engagementTotals[ligne.id] ?? AUCUN_TOTAL}
+          />
           <MonthCalendar
             days={props.days}
             line={ligne}
@@ -872,6 +891,85 @@ export function SaisieClient(props: {
         </>
       )}
     </>
+  )
+}
+
+/** Une case du contrôle segmenté : levée quand elle est choisie. */
+function segment(actif: boolean): string {
+  return cn(
+    'touch-target rounded px-3 text-sm font-medium transition-colors duration-150',
+    actif ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink',
+  )
+}
+
+/**
+ * Les actions rares de la saisie, rangées derrière un bouton : vider le CRA
+ * (destructeur, confirmé ensuite par un bandeau) et exporter le planning.
+ *
+ * Un simple panneau qui s'ouvre sous le bouton, sans bibliothèque : `Échap`
+ * et un clic au-dehors le referment, et choisir une action aussi.
+ */
+function MenuActions({ onVider, onExporter }: { onVider: () => void; onExporter: () => void }) {
+  const [ouvert, setOuvert] = useState(false)
+  const racine = useRef<HTMLDivElement>(null)
+  const idPanneau = useId()
+
+  useEffect(() => {
+    if (!ouvert) return
+    function dehors(ev: MouseEvent): void {
+      if (racine.current !== null && !racine.current.contains(ev.target as Node)) setOuvert(false)
+    }
+    function echap(ev: KeyboardEvent): void {
+      if (ev.key === 'Escape') setOuvert(false)
+    }
+    document.addEventListener('mousedown', dehors)
+    document.addEventListener('keydown', echap)
+    return () => {
+      document.removeEventListener('mousedown', dehors)
+      document.removeEventListener('keydown', echap)
+    }
+  }, [ouvert])
+
+  function choisir(action: () => void): void {
+    setOuvert(false)
+    action()
+  }
+
+  return (
+    <div ref={racine} className="relative">
+      <Button
+        type="button"
+        aria-expanded={ouvert}
+        aria-controls={idPanneau}
+        onClick={() => setOuvert((o) => !o)}
+        className="px-3"
+      >
+        <IconePlus />
+        Plus d'actions
+      </Button>
+      <div
+        id={idPanneau}
+        hidden={!ouvert}
+        className="absolute right-0 z-20 mt-1 w-56 rounded-md border border-rule bg-surface p-1 shadow-lift"
+      >
+        <Button
+          type="button"
+          variant="quiet"
+          className="w-full justify-start text-ink"
+          onClick={() => choisir(onExporter)}
+        >
+          Exporter le planning
+        </Button>
+        <Button
+          type="button"
+          variant="quiet"
+          className="w-full justify-start text-danger-ink"
+          onClick={() => choisir(onVider)}
+        >
+          Vider le CRA
+        </Button>
+      </div>
+    </div>
   )
 }
 

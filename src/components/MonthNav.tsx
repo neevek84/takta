@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { shiftMonth } from '@/core/month/build'
+import { IconeChevron, IconeChevronGauche } from '@/components/ui/icons'
 
 const MOIS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
@@ -37,39 +38,48 @@ export function MonthNav({ month }: { month: string }) {
     if (value) router.push(`/saisie/${value}${suffixe}`)
   }
 
+  // Le même habit pour les trois liens : un bouton secondaire, à hauteur de
+  // doigt. Les flèches en caractères (← →) dépendaient de la police système ;
+  // les chevrons dessinés gardent la même métrique partout.
+  const bouton =
+    'touch-target inline-flex items-center justify-center rounded-md border border-rule bg-surface text-ink hover:bg-off'
+
   return (
-    <nav className="mb-4 flex items-center gap-2 text-sm">
-      <Link
-        href={`/saisie/${shiftMonth(month, -1)}${suffixe}`}
-        aria-label="Mois précédent"
-        className="rounded border px-2 py-1"
-      >
-        ←
-      </Link>
+    // `flex-wrap` et un sélecteur de mois borné : à 360 px, la ligne passait
+    // à 438 px de large et faisait défiler tout l'écran de côté.
+    <nav aria-label="Changer de mois" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex items-center gap-1">
+        <Link
+          href={`/saisie/${shiftMonth(month, -1)}${suffixe}`}
+          aria-label="Mois précédent"
+          className={`${bouton} px-2`}
+        >
+          <IconeChevronGauche className="size-4" />
+        </Link>
+        <Link
+          href={`/saisie/${shiftMonth(month, 1)}${suffixe}`}
+          aria-label="Mois suivant"
+          className={`${bouton} px-2`}
+        >
+          <IconeChevron className="size-4" />
+        </Link>
+      </div>
 
-      <span className="min-w-44 text-center font-medium">{monthLabel(month)}</span>
+      <span className="text-xl font-semibold capitalize text-ink">{monthLabel(month)}</span>
 
-      <Link
-        href={`/saisie/${shiftMonth(month, 1)}${suffixe}`}
-        aria-label="Mois suivant"
-        className="rounded border px-2 py-1"
-      >
-        →
-      </Link>
+      {month !== today && (
+        <Link href={`/saisie/${today}${suffixe}`} className={`${bouton} px-3 text-sm font-medium`}>
+          Mois courant
+        </Link>
+      )}
 
       <input
         type="month"
         aria-label="Aller directement à un mois"
         value={month}
         onChange={(e) => allerAuMois(e.target.value)}
-        className="ml-1 rounded border px-2 py-1"
+        className="w-40 rounded-md border border-rule bg-surface px-2 py-1 text-sm sm:ml-auto"
       />
-
-      {month !== today && (
-        <Link href={`/saisie/${today}${suffixe}`} className="ml-2 rounded border px-2 py-1">
-          Mois courant
-        </Link>
-      )}
     </nav>
   )
 }

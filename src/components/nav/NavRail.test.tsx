@@ -25,6 +25,19 @@ afterEach(() => {
 
 const rien = async () => {}
 
+/**
+ * Ouvre le mode réglages puis chacun de ses groupes : les liens de réglage ne
+ * sont dans l'arbre d'accessibilité qu'une fois leur groupe déplié.
+ */
+async function deplierTousLesReglages(): Promise<void> {
+  const bascule = screen.getByRole('button', { name: 'Réglages' })
+  if (bascule.getAttribute('aria-expanded') !== 'true') await userEvent.click(bascule)
+  for (const nom of ['Moi', 'Mon activité', 'Connexions', 'Avancé']) {
+    const groupe = screen.getByRole('button', { name: nom })
+    if (groupe.getAttribute('aria-expanded') !== 'true') await userEvent.click(groupe)
+  }
+}
+
 describe('route courante', () => {
   it('active une entrée sur ses segments suivants', () => {
     // La saisie vit sous `/saisie/2026-08` : comparer à l'égalité seule
@@ -79,8 +92,9 @@ describe('rail de navigation', () => {
     expect(actif.className).toContain('border-l-accent-dark')
   })
 
-  it('nomme les réglages par ce qu ils contrôlent, pas par leur route', () => {
+  it('nomme les réglages par ce qu ils contrôlent, pas par leur route', async () => {
     render(<NavRail onSignOut={rien} />)
+    await deplierTousLesReglages()
 
     expect(screen.getByRole('link', { name: 'Règles de saisie' }).getAttribute('href')).toBe(
       '/admin/saisie',
@@ -92,11 +106,12 @@ describe('rail de navigation', () => {
     expect(screen.queryByRole('link', { name: 'Thème' })).toBeNull()
   })
 
-  it('garde le nom exact des quatre écrans que la navigation nommait déjà', () => {
+  it('garde le nom exact des quatre écrans que la navigation nommait déjà', async () => {
     // Quatre tests de `layout.test.tsx` cherchent ces liens par leur nom
     // exact. Les renommer au passage rendrait ces écrans introuvables pour
     // qui les connaît, et ferait tomber ces tests sans rien améliorer.
     render(<NavRail onSignOut={rien} />)
+    await deplierTousLesReglages()
 
     const href = (nom: string) => screen.getByRole('link', { name: nom }).getAttribute('href')
     expect(href('Dolibarr')).toBe('/admin/dolibarr')
@@ -106,26 +121,57 @@ describe('rail de navigation', () => {
     expect(href('Supervision')).toBe('/admin/supervision')
   })
 
-  it('déplie les réglages sur le rail, et les replie hors de l’arbre d’accessibilité', async () => {
-    // Ce test disait auparavant que les `<a>` restaient « atteignables »
-    // repliés, parce qu'ils restaient dans le document. C'était faux : le
-    // repli passe par `display:none`, qui les retire de l'arbre
-    // d'accessibilité et de l'ordre de tabulation exactement comme un
-    // démontage — et le test ne passait que parce que happy-dom ne charge
-    // aucune feuille de style. Le repli porte donc maintenant l'attribut
-    // `hidden`, que l'environnement de test honore, et c'est cette vérité-là
-    // qui est vérifiée : sur le rail, le tiroir est déplié à l'arrivée.
+  it('garde les réglages repliés sur un écran de travail, et les monte au clic', async () => {
+    // Le repli passe par l'attribut `hidden`, que l'environnement de test
+    // honore : un lien replié est réellement hors de l'arbre d'accessibilité.
     render(<NavRail onSignOut={rien} />)
 
     const bascule = screen.getByRole('button', { name: 'Réglages' })
-    expect(bascule.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('link', { name: 'Supervision' })).toBeTruthy()
+    expect(bascule.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Avancé' })).toBeNull()
 
     await userEvent.click(bascule)
-    expect(bascule.getAttribute('aria-expanded')).toBe('false')
+    expect(bascule.getAttribute('aria-expanded')).toBe('true')
+    // Les quatre groupes paraissent, repliés : rien d'autre n'alourdit le rail.
+    const avance = screen.getByRole('button', { name: 'Avancé' })
+    expect(avance.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('link', { name: 'Supervision' })).toBeNull()
-    // Toujours monté, jamais démonté — mais masqué pour de bon.
+
+    await userEvent.click(avance)
+    expect(screen.getByRole('link', { name: 'Supervision' })).toBeTruthy()
+    // Toujours monté, jamais démonté — le groupe replié est masqué pour de bon.
+    await userEvent.click(avance)
+    expect(screen.queryByRole('link', { name: 'Supervision' })).toBeNull()
     expect(screen.getByText('Supervision')).toBeTruthy()
+  })
+
+  it('replie le travail en « Mon travail » en mode réglages, et le redéplie au clic', async () => {
+    render(<NavRail onSignOut={rien} />)
+    expect(screen.queryByRole('button', { name: 'Mon travail' })).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Réglages' }))
+    const travail = screen.getByRole('button', { name: 'Mon travail' })
+    expect(travail.getAttribute('aria-expanded')).toBe('false')
+    // Replié sur le rail par le CSS seul : sur téléphone, les onglets restent.
+    expect(screen.getByRole('link', { name: 'Saisie' }).closest('ul')!.className).toContain(
+      'md:hidden',
+    )
+
+    await userEvent.click(travail)
+    expect(travail.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('link', { name: 'Saisie' }).closest('ul')!.className).not.toContain(
+      'md:hidden',
+    )
+  })
+
+  it('déplie à l’arrivée le seul groupe de la page de réglage ouverte', () => {
+    routeur.route = '/admin/supervision'
+    render(<NavRail onSignOut={rien} />)
+
+    expect(screen.getByRole('button', { name: 'Réglages' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Avancé' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Connexions' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('link', { name: 'Supervision' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('ne rend jamais deux fois la même destination', () => {
@@ -221,9 +267,10 @@ describe('le tiroir des réglages selon la largeur', () => {
     expect(screen.queryByRole('link', { name: 'Supervision' })).toBeNull()
   })
 
-  it('se déplie à l’arrivée dès que le rail vertical s’applique', () => {
+  it('se déplie à l’arrivée sur un écran de réglage, dès que le rail vertical s’applique', async () => {
     // Le seuil est celui que le composant déclare, lu ici plutôt que recopié.
     ecranDe(768)
+    routeur.route = '/admin/supervision'
     render(<NavRail onSignOut={rien} />)
 
     expect(RAIL_MEDIA).toContain('min-width')

@@ -1,7 +1,8 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { Checkbox } from '@/components/ui/Checkbox'
+import { craStatusBadge } from '@/components/cra/StatusBadge'
+import { cn } from '@/lib/cn'
 import { ETATS_SUIVI, libelleEtat, type EtatSuivi } from '@/core/cra/etat-suivi'
 
 /**
@@ -19,9 +20,13 @@ import { ETATS_SUIVI, libelleEtat, type EtatSuivi } from '@/core/cra/etat-suivi'
 export function FiltreEtats({
   etats,
   month,
+  comptes,
 }: {
   etats: EtatSuivi[]
   month: string | undefined
+  /** Le nombre de CRA par état, indépendant du filtre : une pastille
+   *  désactivée dit encore ce qu'elle masque. Absent, aucun nombre. */
+  comptes?: Record<EtatSuivi, number>
 }) {
   const router = useRouter()
   const actifs = new Set(etats)
@@ -41,17 +46,39 @@ export function FiltreEtats({
     router.push(`/cra?${parametres.toString()}`)
   }
 
+  // Des pastilles plutôt que des cases : le filtre se lit d'un coup d'œil, et
+  // chaque état garde l'icône de son badge dans la liste. Activée, la pastille
+  // est pleine ; désactivée, seulement cernée — une différence de forme et de
+  // luminance, pas de teinte. `aria-pressed` la dit aux lecteurs d'écran.
   return (
-    <fieldset className="mb-4 flex flex-wrap items-center gap-3">
+    <fieldset className="mb-4 flex flex-wrap items-center gap-2">
       <legend className="sr-only">Filtrer par état</legend>
-      {ETATS_SUIVI.map((etat) => (
-        <Checkbox
-          key={etat}
-          label={libelleEtat(etat)}
-          checked={actifs.has(etat)}
-          onChange={() => basculer(etat)}
-        />
-      ))}
+      {ETATS_SUIVI.map((etat) => {
+        const actif = actifs.has(etat)
+        const { icone: Icone } = craStatusBadge(etat)
+        const libelle = libelleEtat(etat)
+        const n = comptes?.[etat]
+        return (
+          <button
+            key={etat}
+            type="button"
+            aria-pressed={actif}
+            aria-label={n === undefined ? libelle : `${libelle} (${n})`}
+            onClick={() => basculer(etat)}
+            className={cn(
+              'touch-target inline-flex items-center gap-2 rounded-full border px-3 text-sm font-medium',
+              'transition-colors duration-150',
+              actif
+                ? 'border-ink-deep bg-ink-deep text-on-dark'
+                : 'border-rule bg-surface text-muted hover:text-ink',
+            )}
+          >
+            <Icone />
+            {libelle}
+            {n !== undefined && <span className="tabular-nums">{n}</span>}
+          </button>
+        )
+      })}
     </fieldset>
   )
 }
