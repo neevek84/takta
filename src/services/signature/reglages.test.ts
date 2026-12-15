@@ -5,6 +5,7 @@ import type { SignatureFetchLike } from '@/core/signature/connector'
 import { readAuditSince, currentAuditSeq } from '@/services/audit'
 import {
   PROVIDER_DOCUMENSO_WEBHOOK,
+  enregistrerConnexion,
   enregistrerConnexionDocumenso,
   genererSecretWebhook,
   lireConfigurationDocumenso,
@@ -379,5 +380,13 @@ describe('testerConfigurationSignature', () => {
     expect(r.ok).toBe(false)
     expect(r.verifications.find((v) => v.cle === 'smtp')?.etat).toBe('echec')
     expect(r.verifications.find((v) => v.cle === 'cle')?.etat).toBe('ok')
+  })
+})
+
+describe('enregistrerConnexion', () => {
+  it('refuse un outil hors catalogue, sans rien enregistrer', async () => {
+    const r = await enregistrerConnexion({ userId, prestataire: 'inconnu', baseUrl: 'https://x.test', apiKey: 'k' })
+    expect(r).toEqual({ ok: false, erreurs: ["Cet outil de signature n'est pas pris en charge."] })
+    expect((await lire()).provenance).toBe('aucune')
   })
 })
