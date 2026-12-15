@@ -30,8 +30,8 @@ export function TestConnexion() {
   return (
     <Card title="Tester la configuration" className="mt-6">
       <p className="mb-3 text-sm text-muted">
-        Vérifie que l’instance répond, que l’API v2 est disponible, que la clé est acceptée et que
-        SMTP est configuré. Rien n’est créé chez Documenso.
+        Vérifie que l’outil de signature en vigueur répond, que la clé est acceptée et que SMTP est
+        configuré. Rien n’est créé chez l’outil.
       </p>
       <form action={formAction}>
         <Button type="submit" variant="primary" loading={enCours}>

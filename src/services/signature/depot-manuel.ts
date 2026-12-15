@@ -3,6 +3,7 @@ import { canTransition, InvalidTransitionError } from '@/core/cra/state-machine'
 import type { CraStatus } from '@/core/types'
 import { actorOf, appendAudit } from '@/services/audit'
 import { transitionCra } from '@/services/cra'
+import { PROVIDER_MANUEL } from './constants'
 import { cloreEnvoiCourant } from './envois'
 
 /**
@@ -19,8 +20,7 @@ import { cloreEnvoiCourant } from './envois'
  * atteste, et le journal garde son nom.
  */
 
-/** Identifiant écrit dans `SignatureRequest.provider` pour un dépôt manuel. */
-export const PROVIDER_MANUEL = 'manuel'
+export { PROVIDER_MANUEL }
 
 /** 10 Mo : un CRA signé en fait quelques centaines de Ko. */
 export const TAILLE_MAX_PDF_SIGNE = 10 * 1024 * 1024

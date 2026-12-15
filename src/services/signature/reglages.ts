@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { prisma } from '@/db/client'
 import type { SignatureFetchLike } from '@/core/signature/connector'
 import { actorOf, appendAudit } from '@/services/audit'
 import {
@@ -10,7 +11,7 @@ import {
 import { confierSecret } from '@/services/log'
 import { readSmtpConfig } from '@/services/notify'
 import { PRESTATAIRES, prestataireParId, type PrestataireSignature } from './catalogue'
-import { PROVIDER_DOCUMENSO } from './constants'
+import { PROVIDER_DOCUMENSO, PROVIDER_MANUEL } from './constants'
 import type { ResultatVerification } from './verification'
 
 /**
@@ -235,6 +236,19 @@ export async function enregistrerConnexion(args: {
     )
   } else if (baseUrl === null) {
     erreurs.push(`L'adresse de l'instance ${prestataire.libelle} doit être une URL complète, en http(s).`)
+  }
+
+  // Changer d'outil abandonnerait les envois en attente chez l'ancien : leur
+  // état ne pourrait plus être relu, ni leur lien renouvelé. Ils doivent
+  // d'abord aboutir, ou être annulés.
+  const enAttente = await prisma.signatureRequest.count({
+    where: { status: 'EN_ATTENTE', provider: { notIn: [prestataire.id, PROVIDER_MANUEL] } },
+  })
+  if (enAttente > 0) {
+    erreurs.push(
+      `${enAttente} envoi${enAttente > 1 ? 's sont' : ' est'} en attente de signature chez l'outil actuel. ` +
+        `Laissez-${enAttente > 1 ? 'les' : 'le'} aboutir ou annulez-${enAttente > 1 ? 'les' : 'le'} avant de passer à ${prestataire.libelle}.`,
+    )
   }
 
   let apiKey = args.apiKey.trim()

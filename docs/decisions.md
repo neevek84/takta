@@ -121,6 +121,7 @@ des utilisateurs, et se ferait oublier une fois sur deux.
   instance, cadre embarqué si l'outil l'accepte sinon nouvel onglet, adaptateurs
   ajoutés par contribution au dépôt (jamais de greffon chargé à chaud), et un
   **mode manuel** — le PDF signé par tout autre moyen se dépose sur le CRA.
+  Second adaptateur : **DocuSeal** (signature dans un nouvel onglet).
 - **n8n** disponible : **consommateur** de l'API d'événements, jamais une
   dépendance. Si n8n s'arrête, l'application ne s'en aperçoit pas.
 - **Identité de marque**, relevée sur `kreativpm.fr` : crème `#FAF5ED`, encre

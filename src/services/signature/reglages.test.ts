@@ -10,6 +10,7 @@ import {
   genererSecretWebhook,
   lireConfigurationDocumenso,
   lireSecretWebhook,
+  origineCadreEnVigueur,
   origineDocumensoEnVigueur,
   retirerConnexionDocumenso,
   testerConfigurationSignature,
@@ -388,5 +389,47 @@ describe('enregistrerConnexion', () => {
     const r = await enregistrerConnexion({ userId, prestataire: 'inconnu', baseUrl: 'https://x.test', apiKey: 'k' })
     expect(r).toEqual({ ok: false, erreurs: ["Cet outil de signature n'est pas pris en charge."] })
     expect((await lire()).provenance).toBe('aucune')
+  })
+})
+
+describe('changer d outil', () => {
+  it('enregistrer DocuSeal retire Documenso : un seul outil par instance', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const r = await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'cle-docuseal' })
+    expect(r.ok).toBe(true)
+    expect(await lire()).toEqual({ provenance: 'ecran', prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'cle-docuseal' })
+    // DocuSeal se signe dans un nouvel onglet : aucun cadre n'est permis.
+    expect(await origineCadreEnVigueur()).toBe('')
+    expect((await vueReglagesSignature()).connexion.prestataire).toBe('docuseal')
+  })
+
+  it('la clé d un autre outil ne se conserve pas', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const r = await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: '' })
+    expect(r).toEqual({ ok: false, erreurs: ["La clé d'API est requise."] })
+  })
+})
+
+describe('changer d outil avec des envois en attente', () => {
+  it('refuse tant qu un envoi attend chez l outil actuel ; accepte une fois clos', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const client = await prisma.client.create({ data: { name: 'REGLAGES changement' } })
+    const mission = await prisma.mission.create({ data: { clientId: client.id, label: 'M' } })
+    const cra = await prisma.cra.create({ data: { missionId: mission.id, userId, month: new Date('2026-10-01T00:00:00Z'), status: 'ENVOYE' } })
+    await prisma.signatureRequest.create({ data: { craId: cra.id, provider: 'documenso', status: 'EN_ATTENTE' } })
+    try {
+      const r = await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'k' })
+      expect(r.ok).toBe(false)
+      expect(!r.ok && r.erreurs[0]).toContain('1 envoi est en attente')
+      expect((await lire()).prestataire).toBe('documenso')
+
+      // Le même outil se règle toujours : corriger une URL ne doit pas être bloqué.
+      expect((await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign2.exemple.test', apiKey: '' })).ok).toBe(true)
+
+      await prisma.signatureRequest.update({ where: { craId: cra.id }, data: { status: 'SIGNE' } })
+      expect((await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'k' })).ok).toBe(true)
+    } finally {
+      await prisma.client.delete({ where: { id: client.id } })
+    }
   })
 })

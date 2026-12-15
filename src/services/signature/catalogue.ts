@@ -7,6 +7,12 @@ import type {
 } from '@/core/signature/connector'
 import { PROVIDER_DOCUMENSO } from './constants'
 import { createDocumensoConnector, parseDocumensoWebhook } from './documenso'
+import {
+  PROVIDER_DOCUSEAL,
+  createDocusealConnector,
+  parseDocusealWebhook,
+  verifierDocuseal,
+} from './docuseal'
 import { verifierDocumenso, type ResultatVerification } from './verification'
 
 /**
@@ -104,8 +110,35 @@ const DOCUMENSO: PrestataireSignature = {
     verifierDocumenso({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetchFn, smtpConfigure }),
 }
 
+const DOCUSEAL: PrestataireSignature = {
+  id: PROVIDER_DOCUSEAL,
+  libelle: 'DocuSeal',
+  // Son formulaire embarqué est un composant JavaScript, pas un cadre : le
+  // client signe sur la page DocuSeal, dans un nouvel onglet.
+  affichage: 'ONGLET',
+  evenementsCadre: { signe: [], refuse: [], erreur: [] },
+  champs: {
+    baseUrl: {
+      libelle: "URL de l'API DocuSeal",
+      aide: 'https://<instance>/api en auto-hébergé, https://api.docuseal.eu ou .com en service hébergé. Offre Pro requise pour le dépôt de PDF.',
+      exemple: 'https://docuseal.exemple.invalid/api',
+    },
+    apiKey: { libelle: "Clé d'API", aide: 'Console DocuSeal, rubrique API.' },
+  },
+  webhook: {
+    enteteSecret: 'x-takta-secret',
+    evenements: ['form.completed', 'form.declined'],
+    aide: 'Dans DocuSeal, ouvrez la Console, rubrique « Webhooks », et créez-en un avec l’URL et les événements ci-dessous. Puis, dans « Security », onglet « Secret », saisissez la clé X-Takta-Secret et, comme valeur, le secret ci-dessous.',
+    lire: parseDocusealWebhook,
+  },
+  creer: (config, fetchFn) => createDocusealConnector({ ...config, fetchFn }),
+  origineCadre: () => '',
+  verifier: ({ config, fetchFn, smtpConfigure }) =>
+    verifierDocuseal({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetchFn, smtpConfigure }),
+}
+
 /** Dans l'ordre de l'écran. Le premier est celui des variables d'environnement historiques. */
-export const PRESTATAIRES: readonly PrestataireSignature[] = [DOCUMENSO]
+export const PRESTATAIRES: readonly PrestataireSignature[] = [DOCUMENSO, DOCUSEAL]
 
 export function prestataireParId(id: string): PrestataireSignature | null {
   return PRESTATAIRES.find((p) => p.id === id) ?? null
