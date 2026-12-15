@@ -10,6 +10,7 @@ import {
   verifierCode,
 } from '@/services/signature/lien-client'
 import { autoriser } from '@/services/signature/limiteur'
+import { ipClient } from '@/core/http/ip-client'
 import { lienDeLaSession, ouvrirSession } from './session'
 
 function jetonDe(formData: FormData): string {
@@ -17,22 +18,10 @@ function jetonDe(formData: FormData): string {
   return /^[0-9a-f]{64}$/.test(j) ? j : '0'.repeat(64)
 }
 
-/**
- * L'adresse du client **telle que le proxy de confiance l'a vue** : la
- * dernière entrée de `x-forwarded-for` (celle qu'il ajoute lui-même — les
- * précédentes viennent du client et se falsifient), sinon `x-real-ip`.
- *
- * Sans aucun des deux, `null` : la limite par IP est alors sautée plutôt que
- * de ranger tous les clients dans un même seau. Les limites par lien (5 essais
- * par code, 5 codes par heure) restent la garde.
- */
+/** L'adresse du client, vue par le proxy de confiance (voir `ipClient`). */
 async function ip(): Promise<string | null> {
   const h = await headers()
-  const chaine = h.get('x-forwarded-for')
-  const derniere = chaine?.split(',').pop()?.trim()
-  if (derniere !== undefined && derniere !== '') return derniere
-  const reelle = h.get('x-real-ip')?.trim()
-  return reelle !== undefined && reelle !== '' ? reelle : null
+  return ipClient((nom) => h.get(nom))
 }
 
 export async function demanderCodeAction(formData: FormData): Promise<void> {

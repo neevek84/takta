@@ -4,6 +4,8 @@ import { annoncer } from '@/services/annonce'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireUser } from '@/auth'
+import { peutAdministrer } from '@/core/auth/roles'
+import type { Role } from '@/core/types'
 import { prisma } from '@/db/client'
 import { createClient } from '@/services/clients'
 import {
@@ -44,6 +46,8 @@ import {
   archiverPrestation,
   impactSuppressionMission,
   impactSuppressionPrestation,
+  missionGerablePar,
+  prestationAffectee,
   supprimerMission,
   supprimerPrestation,
   type ImpactSuppression,
@@ -455,7 +459,7 @@ async function annonceMission(
  * Dolibarr, et la page des missions se charge sans lui.
  */
 export async function chargerTachesReprenables(missionId: string): Promise<EtatReprise> {
-  await requireUser()
+  await exigerMissionGerable(await requireUser(), missionId)
   return tachesReprenables({ missionId, api: await getDolibarrApi() })
 }
 
@@ -509,7 +513,7 @@ async function aujourdhui(): Promise<string> {
 
 /** Ce que l'écran de reprise des temps montre avant d'importer quoi que ce soit. */
 export async function chargerTempsReprenables(missionId: string): Promise<EtatRepriseTemps> {
-  await requireUser()
+  await exigerMissionGerable(await requireUser(), missionId)
   return tempsReprenables({ missionId, api: await getDolibarrApi(), aujourdhui: await aujourdhui() })
 }
 
@@ -536,8 +540,25 @@ export async function appliquerRepriseTemps(missionId: string): Promise<RepriseT
 
 /** Ce qu'une suppression de mission emporterait — montré **avant** de la proposer. */
 export async function chargerImpactMission(missionId: string): Promise<ImpactSuppression> {
-  await requireUser()
+  await exigerMissionGerable(await requireUser(), missionId)
   return impactSuppressionMission(missionId)
+}
+
+/**
+ * Garde des actions qui touchent une mission entière (ranger, supprimer, lire
+ * ce qu'elle contient). Une action serveur est un point d'entrée HTTP à part
+ * entière : l'identifiant reçu peut être celui de n'importe quelle mission.
+ * L'administrateur passe ; les autres seulement si personne d'autre n'y est
+ * affecté (voir `missionGerablePar`).
+ */
+const REFUS_MISSION = 'Cette mission est aussi affectée à un autre compte : seul un administrateur peut la gérer.'
+
+async function missionGerable(user: { id: string; role: Role }, missionId: string): Promise<boolean> {
+  return peutAdministrer(user.role) || (await missionGerablePar(user.id, missionId))
+}
+
+async function exigerMissionGerable(user: { id: string; role: Role }, missionId: string): Promise<void> {
+  if (!(await missionGerable(user, missionId))) throw new Error(REFUS_MISSION)
 }
 
 export type GestionMissionState = { ok: true; message: string } | { ok: false; erreur: string } | null
@@ -549,7 +570,8 @@ export async function rangerMission(
   missionId: string,
   archive: boolean,
 ): Promise<GestionMissionState> {
-  await requireUser()
+  const user = await requireUser()
+  if (!(await missionGerable(user, missionId))) return { ok: false, erreur: REFUS_MISSION }
   try {
     await archiverMission(missionId, archive)
     revalidatePath('/missions')
@@ -603,6 +625,7 @@ export async function detruireMission(
     select: { label: true },
   })
   if (mission === null) return { ok: false, erreur: 'Cette mission n’existe plus.' }
+  if (!(await missionGerable(user, missionId))) return { ok: false, erreur: REFUS_MISSION }
   if (confirmation.trim() !== mission.label) {
     return {
       ok: false,
@@ -654,7 +677,10 @@ export async function renommerMission(
 export async function chargerImpactPrestation(
   lineId: string,
 ): Promise<ImpactSuppressionPrestation> {
-  await requireUser()
+  const user = await requireUser()
+  if (!peutAdministrer(user.role) && !(await prestationAffectee(user.id, lineId))) {
+    throw new Error('Cette prestation ne vous est pas affectée.')
+  }
   return impactSuppressionPrestation(lineId)
 }
 

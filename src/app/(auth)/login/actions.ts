@@ -1,6 +1,9 @@
 'use server'
 
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { ipClient } from '@/core/http/ip-client'
+import { connexionBloquee, noterEchecConnexion } from '@/services/auth/limiteur-connexion'
 import { revalidatePath } from 'next/cache'
 import { creerPremierAdministrateur } from '@/services/auth/comptes'
 // Import ciblé sur `@auth/core/errors` plutôt que sur `next-auth` : ce
@@ -25,10 +28,20 @@ export async function login(formData: FormData): Promise<void> {
   const password = String(formData.get('password'))
   const redirectTo = retourApresConnexion(formData.get('retour') as string | null)
 
+  // Plafond d'échecs par compte et par IP : voir `limiteur-connexion.ts`.
+  // Vérifié **avant** Argon2, pour qu'un balayage ne coûte rien au serveur.
+  const entetes = await headers()
+  const ip = ipClient((nom) => entetes.get(nom))
+  if (connexionBloquee(email, ip)) {
+    redirect(`/login?erreur=limite&email=${encodeURIComponent(email)}`)
+    return
+  }
+
   try {
     await signIn('credentials', { email, password, redirectTo })
   } catch (error) {
     if (error instanceof CredentialsSignin) {
+      noterEchecConnexion(email, ip)
       // Un seul message, qu'il s'agisse d'un compte inconnu ou d'un mot de
       // passe erroné : `authorize()` renvoie `null` dans les deux cas. Les
       // distinguer ici permettrait d'énumérer les comptes existants.

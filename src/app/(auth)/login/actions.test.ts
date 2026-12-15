@@ -10,11 +10,15 @@ const { signIn, redirect, revalidatePath, creerPremierAdministrateur } = vi.hois
 vi.mock('@/auth', () => ({ signIn }))
 vi.mock('next/navigation', () => ({ redirect }))
 vi.mock('next/cache', () => ({ revalidatePath }))
+vi.mock('next/headers', () => ({
+  headers: async () => ({ get: (n: string) => (n === 'cf-connecting-ip' ? '203.0.113.9' : null) }),
+}))
 vi.mock('@/services/auth/comptes', () => ({ creerPremierAdministrateur }))
 
 // `vi.mock` est hissé au-dessus des imports : `@/auth` (Prisma, argon2)
 // n'est jamais chargé, seul le contrat avec `signIn` l'est.
 import { creerPremierAdmin, login } from './actions'
+import { ECHECS_MAX_PAR_COMPTE, reinitialiserLimiteurConnexion } from '@/services/auth/limiteur-connexion'
 
 /**
  * Simule l'exception qu'Auth.js lève réellement en cas de succès : ni
@@ -36,6 +40,7 @@ function formulaire(email: string, password: string): FormData {
 }
 
 beforeEach(() => {
+  reinitialiserLimiteurConnexion()
   signIn.mockReset()
   redirect.mockReset()
   revalidatePath.mockReset()
@@ -43,6 +48,18 @@ beforeEach(() => {
 })
 
 describe('login (action serveur)', () => {
+  it('après trop d’échecs, refuse sans même essayer le mot de passe', async () => {
+    signIn.mockRejectedValue(new CredentialsSignin())
+    for (let i = 0; i < ECHECS_MAX_PAR_COMPTE; i++) await login(formulaire('ada@example.com', 'mauvais'))
+    expect(signIn).toHaveBeenCalledTimes(ECHECS_MAX_PAR_COMPTE)
+
+    redirect.mockReset()
+    await login(formulaire('ada@example.com', 'le-bon'))
+    expect(signIn).toHaveBeenCalledTimes(ECHECS_MAX_PAR_COMPTE)
+    const [url] = redirect.mock.calls[0] as [string]
+    expect(url).toContain('erreur=limite')
+  })
+
   it('un mot de passe erroné affiche le message et ne fait pas tomber la page', async () => {
     signIn.mockRejectedValue(new CredentialsSignin())
 
