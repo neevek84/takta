@@ -43,7 +43,7 @@ const FICHIERS_PUBLICS = new Set([
   '/takta.svg',
 ])
 
-export default function middleware(request: NextRequest, event: NextFetchEvent) {
+export default async function middleware(request: NextRequest, event: NextFetchEvent) {
   if (FICHIERS_PUBLICS.has(request.nextUrl.pathname)) return NextResponse.next()
 
   // **La seule page de l'outil sans session** (lot 3b) : le client n'a pas de
@@ -60,6 +60,15 @@ export default function middleware(request: NextRequest, event: NextFetchEvent) 
     request.nextUrl.pathname.startsWith('/.well-known/oauth-authorization-server')
   ) {
     return NextResponse.next()
+  }
+
+  // L'écran de consentement OAuth ne s'encadre nulle part : un « Autoriser »
+  // cliqué à travers un cadre invisible remettrait l'accès à un tiers.
+  if (request.nextUrl.pathname === '/oauth/autoriser') {
+    const reponse = (await protege(request, event)) ?? NextResponse.next()
+    reponse.headers.set('Content-Security-Policy', "frame-ancestors 'none'")
+    reponse.headers.set('X-Frame-Options', 'DENY')
+    return reponse
   }
 
   return protege(request, event)

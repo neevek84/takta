@@ -18,6 +18,8 @@ import { compteDuJeton, CHEMIN_MCP, CHEMIN_METADONNEES_RESSOURCE } from './oauth
  * installations, mono-consultant. Vide avec plusieurs comptes : on refuse
  * plutôt que de deviner.
  */
+export const LONGUEUR_MIN_JETON = 32
+
 export type AccesMcp =
   | { ok: true; userId: string }
   | { ok: false; response: Response }
@@ -32,8 +34,10 @@ export async function ouvrirAccesMcp(request: Request): Promise<AccesMcp> {
   if (compte !== null) return { ok: true, userId: compte }
 
   // 2. Le jeton fixe : Claude Desktop, Claude Code. Fermé tant qu'il est vide.
+  // Un jeton court se devine : en dessous de 32 caractères, il est tenu pour
+  // absent (`openssl rand -hex 32` en donne 64).
   const attendu = process.env.CRA_MCP_TOKEN ?? ''
-  if (attendu === '' || !egalATempsConstant(fourni, attendu)) {
+  if (attendu.length < LONGUEUR_MIN_JETON || !egalATempsConstant(fourni, attendu)) {
     // Un 401 qui désigne les métadonnées : c'est ce qui lance la connexion
     // OAuth chez claude.ai.
     return nonAutorise(request)

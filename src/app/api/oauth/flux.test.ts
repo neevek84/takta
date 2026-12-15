@@ -6,7 +6,7 @@ import { POST as jeton } from './token/route'
 import { POST as mcp } from '../mcp/route'
 import { GET as ressource } from '../../.well-known/oauth-protected-resource/[[...reste]]/route'
 import { GET as serveur } from '../../.well-known/oauth-authorization-server/[[...reste]]/route'
-import { accorderCode, verifierDemande } from '@/services/mcp/oauth'
+import { accesActifs, accorderCode, PLAFOND_CLIENTS, revoquerAcces, verifierDemande } from '@/services/mcp/oauth'
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
@@ -197,5 +197,55 @@ describe('flux complet', () => {
       code_challenge_method: 'plain',
     })
     expect(plain.ok).toBe(false)
+  })
+})
+
+describe('défenses', () => {
+  async function jetons() {
+    const clientId = await inscrit()
+    const { verifier, challenge } = pkce()
+    const c = await code(clientId, challenge)
+    const j = await (
+      await jeton(formulaire({ grant_type: 'authorization_code', code: c, client_id: clientId, code_verifier: verifier }))
+    ).json()
+    return { clientId, ...j }
+  }
+
+  it('un rafraîchissement rejoué hors délai fait tomber toute la lignée', async () => {
+    const j1 = await jetons()
+    const j2 = await (await jeton(formulaire({ grant_type: 'refresh_token', refresh_token: j1.refresh_token }))).json()
+    // Le rejeu arrive deux minutes plus tard.
+    await prisma.oAuthJeton.updateMany({
+      where: { revokedAt: { not: null }, clientId: j1.clientId },
+      data: { revokedAt: new Date(Date.now() - 120_000) },
+    })
+    await jeton(formulaire({ grant_type: 'refresh_token', refresh_token: j1.refresh_token }))
+    expect((await appelMcp(j2.access_token)).status).toBe(401)
+  })
+
+  it('liste puis coupe les accès accordés', async () => {
+    const j = await jetons()
+    expect((await accesActifs(userId)).length).toBeGreaterThan(0)
+    expect(await revoquerAcces(userId)).toBeGreaterThan(0)
+    expect(await accesActifs(userId)).toEqual([])
+    expect((await appelMcp(j.access_token)).status).toBe(401)
+  })
+
+  it('plafonne les inscriptions et retire les clients abandonnés', async () => {
+    await prisma.oAuthClient.deleteMany({})
+    await prisma.oAuthClient.createMany({
+      data: Array.from({ length: PLAFOND_CLIENTS }, (_, i) => ({
+        clientId: `plein-${i}`,
+        nom: 'x',
+        redirectUris: '[]',
+      })),
+    })
+    const plein = await inscrire(json(`${ORIGINE}/api/oauth/register`, { redirect_uris: [RETOUR] }))
+    expect(plein.status).toBe(503)
+
+    await prisma.oAuthClient.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 3600_000) } })
+    const r = await inscrire(json(`${ORIGINE}/api/oauth/register`, { redirect_uris: [RETOUR] }))
+    expect(r.status).toBe(201)
+    expect(await prisma.oAuthClient.count()).toBe(1)
   })
 })

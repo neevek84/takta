@@ -155,6 +155,9 @@ const lire_saisies = {
   schema: lireSaisiesSchema,
   lecture: true,
   executer: async (userId: string, args: z.infer<typeof lireSaisiesSchema>) => {
+    if (Number.isNaN(Date.parse(args.du)) || Number.isNaN(Date.parse(args.au))) {
+      throw new ErreurOutil('Date inexistante.')
+    }
     if (args.au < args.du) throw new ErreurOutil('« au » précède « du ».')
     const ecart = (Date.parse(args.au) - Date.parse(args.du)) / 86_400_000
     if (ecart > PLAGE_MAX_JOURS) throw new ErreurOutil('La plage dépasse trois mois.')

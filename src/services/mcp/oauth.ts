@@ -32,6 +32,39 @@ export class ErreurOAuth extends Error {
 
 // ── Inscription (RFC 7591) ───────────────────────────────────────────────
 
+/**
+ * L'inscription est ouverte à tout Internet : sans plafond, un script
+ * remplirait la base. Un client qui n'a obtenu aucun code dans l'heure est
+ * retiré, et au-delà du plafond on refuse.
+ */
+export const PLAFOND_CLIENTS = 100
+const CLIENT_ABANDONNE_MS = 3600_000
+
+async function purgerClientsInutilises(): Promise<void> {
+  const utiles = await prisma.oAuthCode.findMany({ select: { clientId: true }, distinct: ['clientId'] })
+  const actifs = await prisma.oAuthJeton.findMany({ select: { clientId: true }, distinct: ['clientId'] })
+  await prisma.oAuthClient.deleteMany({
+    where: {
+      createdAt: { lt: new Date(Date.now() - CLIENT_ABANDONNE_MS) },
+      clientId: { notIn: [...utiles, ...actifs].map((c) => c.clientId) },
+    },
+  })
+}
+
+/** Codes expirés et accès morts depuis longtemps : rien à garder. */
+async function purgerExpires(): Promise<void> {
+  const maintenant = new Date()
+  await prisma.oAuthCode.deleteMany({ where: { expiresAt: { lt: maintenant } } })
+  await prisma.oAuthJeton.deleteMany({
+    where: {
+      OR: [
+        { refreshExpiresAt: { lt: maintenant } },
+        { revokedAt: { lt: new Date(Date.now() - 7 * 86_400_000) } },
+      ],
+    },
+  })
+}
+
 export async function inscrireClient(meta: unknown): Promise<{
   client_id: string
   client_name: string
@@ -50,6 +83,11 @@ export async function inscrireClient(meta: unknown): Promise<{
   if (refusee !== undefined) {
     throw new ErreurOAuth('invalid_redirect_uri', `Adresse de retour non admise : ${refusee}`)
   }
+  await purgerClientsInutilises()
+  if ((await prisma.oAuthClient.count()) >= PLAFOND_CLIENTS) {
+    throw new ErreurOAuth('temporarily_unavailable', 'Trop de clients inscrits. Réessayer plus tard.', 503)
+  }
+
   const nom = typeof m.client_name === 'string' && m.client_name.trim() !== '' ? m.client_name.trim().slice(0, 100) : 'Client MCP'
 
   const client = await prisma.oAuthClient.create({
@@ -155,6 +193,7 @@ export interface ReponseJeton {
 }
 
 async function emettre(clientId: string, userId: string): Promise<ReponseJeton> {
+  await purgerExpires()
   const acces = secret()
   const rafraichissement = secret()
   await prisma.oAuthJeton.create({
@@ -219,12 +258,59 @@ export async function rafraichir(p: { refreshToken?: string; clientId?: string }
     where: { id: ligne.id, revokedAt: null, refreshExpiresAt: { gt: new Date() } },
     data: { revokedAt: new Date() },
   })
-  if (revoque.count === 0) throw invalide
+  if (revoque.count === 0) {
+    // Un jeton déjà tourné qui revient, hors du délai d'une simple reprise
+    // réseau : quelqu'un d'autre le détient. Toute la lignée de ce client
+    // pour ce compte tombe (OAuth 2.1, §4.3.1) ; la personne reconnecte.
+    if (ligne.revokedAt !== null && Date.now() - ligne.revokedAt.getTime() > DELAI_REPRISE_MS) {
+      await prisma.oAuthJeton.updateMany({
+        where: { clientId: ligne.clientId, userId: ligne.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
+    }
+    throw invalide
+  }
 
   const user = await prisma.user.findUnique({ where: { id: ligne.userId }, select: { disabled: true } })
   if (user === null || user.disabled) throw invalide
 
   return emettre(ligne.clientId, ligne.userId)
+}
+
+/** Une reprise réseau rejoue le même rafraîchissement dans la minute. */
+const DELAI_REPRISE_MS = 60_000
+
+// ── Accès accordés ───────────────────────────────────────────────────────
+
+/** Les assistants qui détiennent un accès vivant pour ce compte. */
+export async function accesActifs(userId: string): Promise<Array<{ nom: string; depuis: Date }>> {
+  const jetons = await prisma.oAuthJeton.findMany({
+    where: { userId, revokedAt: null, refreshExpiresAt: { gt: new Date() } },
+    select: { clientId: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  })
+  const clients = await prisma.oAuthClient.findMany({
+    where: { clientId: { in: [...new Set(jetons.map((j) => j.clientId))] } },
+    select: { clientId: true, nom: true },
+  })
+  const nomDe = new Map(clients.map((c) => [c.clientId, c.nom]))
+  const vus = new Set<string>()
+  const out: Array<{ nom: string; depuis: Date }> = []
+  for (const j of jetons) {
+    if (vus.has(j.clientId)) continue
+    vus.add(j.clientId)
+    out.push({ nom: nomDe.get(j.clientId) ?? 'Client MCP', depuis: j.createdAt })
+  }
+  return out
+}
+
+/** Coupe tous les accès OAuth accordés par ce compte. */
+export async function revoquerAcces(userId: string): Promise<number> {
+  const r = await prisma.oAuthJeton.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
+  return r.count
 }
 
 /** Le compte que porte un jeton d'accès, ou `null`. */

@@ -53,6 +53,14 @@ export default async function AutoriserPage({
           <p className="mb-4 text-sm">
             L’accès sera remis à <strong>{new URL(v.demande.redirectUri).host}</strong>.
           </p>
+          {['localhost', '127.0.0.1'].includes(new URL(v.demande.redirectUri).hostname) && (
+            <div className="mb-4">
+              <Banner tone="warning">
+                L’accès part vers un programme de cet ordinateur (Claude Code, par exemple).
+                N’autorisez que si vous venez de lancer cette connexion vous-même.
+              </Banner>
+            </div>
+          )}
           <form action={repondre} className="flex gap-3">
             {Object.entries(p).map(([nom, valeur]) =>
               valeur === undefined ? null : (

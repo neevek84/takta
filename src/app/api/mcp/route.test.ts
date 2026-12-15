@@ -6,7 +6,7 @@ import { POST, GET } from './route'
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
-const JETON = 'jeton-de-test-mcp'
+const JETON = 'jeton-de-test-mcp-0123456789abcdef0123456789'
 const ORIGINAUX = {
   token: process.env.CRA_MCP_TOKEN,
   utilisateur: process.env.CRA_MCP_UTILISATEUR,
@@ -100,6 +100,15 @@ describe('accès au serveur MCP', () => {
       expect(r.headers.get('www-authenticate')).toContain(
         'resource_metadata="https://exemple.test/.well-known/oauth-protected-resource/api/mcp"',
       )
+    } finally {
+      process.env.CRA_MCP_TOKEN = JETON
+    }
+  })
+
+  it('tient un jeton fixe trop court pour absent', async () => {
+    process.env.CRA_MCP_TOKEN = 'court'
+    try {
+      expect((await poster({ jsonrpc: '2.0', id: 1, method: 'ping' }, 'court')).status).toBe(401)
     } finally {
       process.env.CRA_MCP_TOKEN = JETON
     }
