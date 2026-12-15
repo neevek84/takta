@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useRef, useState } from 'react'
 import { saveSettings, lancerReetalonnage, type SaveSettingsState } from './actions'
 import type { AppSettings } from '@/services/settings'
 import { ENGAGEMENT_SOURCES } from '@/core/types'
@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/Checkbox'
 import { Button } from '@/components/ui/Button'
 import { Banner } from '@/components/ui/Banner'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { BarreEnregistrement, ReglageLigne } from '@/components/ui/Reglages'
 
 const JOURS = [
   { value: 1, label: 'Lundi' },
@@ -93,6 +94,7 @@ export function SettingsForm({
     null,
   )
   const [rows, setRows] = useState<SlotRow[]>(() => slotsToRows(settings.slots))
+  const formulaire = useRef<HTMLFormElement>(null)
 
   function addRow() {
     setRows((r) => [...r, { key: nextRowKey(), id: '', label: '', start: '', end: '', value: '' }])
@@ -122,7 +124,7 @@ export function SettingsForm({
 
   return (
     <>
-    <form action={formAction} className="flex flex-col gap-6">
+    <form ref={formulaire} action={formAction} className="flex flex-col gap-6">
       {state && !state.ok && (
         <Banner tone="danger">
           <p className="font-medium">Les réglages n’ont pas été enregistrés :</p>
@@ -135,9 +137,12 @@ export function SettingsForm({
       )}
       {state?.ok && <Banner tone="success">Réglages enregistrés.</Banner>}
 
+      {/* Une seule surface, une ligne par réglage : le titre et son aide à
+          gauche, le champ à droite. Dix cartes empilées se lisaient comme dix
+          pages. */}
       <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Durée d’une journée</legend>
+
+        <ReglageLigne titre="Durée d’une journée">
           <div className="flex flex-wrap items-end gap-2">
             <Field
               label="Heures"
@@ -160,12 +165,9 @@ export function SettingsForm({
               className="w-20"
             />
           </div>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Contrôle de capacité</legend>
+        <ReglageLigne titre="Contrôle de capacité">
           <div className="flex flex-wrap items-end gap-4">
             <Select label="Mode" name="capacityMode" defaultValue={settings.capacityMode}>
               <option value="DESACTIVE">Désactivé</option>
@@ -183,12 +185,9 @@ export function SettingsForm({
               className="w-24"
             />
           </div>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Jours ouvrés</legend>
+        <ReglageLigne titre="Jours ouvrés">
           <div className="flex flex-wrap gap-3">
             {JOURS.map((j) => (
               <Checkbox
@@ -203,17 +202,12 @@ export function SettingsForm({
           <p className="mt-2 text-sm text-muted">
             Les autres jours restent saisissables ; ils sont seulement grisés.
           </p>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Créneaux</legend>
-          <p className="mb-2 text-sm text-muted">
-            Libellé, plage horaire et valeur (en jours) de chaque créneau. Un créneau peut
-            franchir minuit : indiquez une heure de fin antérieure à l’heure de début (ex. Nuit
-            22:00 → 06:00).
-          </p>
+        <ReglageLigne
+          titre="Créneaux"
+          aide={<>Libellé, plage horaire et valeur (en jours) de chaque créneau. Un créneau peut franchir minuit : indiquez une heure de fin antérieure à l’heure de début (ex. Nuit 22:00 → 06:00).</>}
+        >
           <div className="flex flex-col gap-2">
             {rows.map((row) => {
               const startMinute = timeInputToMinutes(row.start)
@@ -289,15 +283,12 @@ export function SettingsForm({
             Ajouter un créneau
           </Button>
           <input type="hidden" name="slotsJson" value={slotsPayload} readOnly />
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Plage journée</legend>
-          <p className="mb-2 text-sm text-muted">
-            Un bloc d’agenda sans créneau démarre au début de cette plage et n’en déborde jamais.
-          </p>
+        <ReglageLigne
+          titre="Plage journée"
+          aide={<>Un bloc d’agenda sans créneau démarre au début de cette plage et n’en déborde jamais.</>}
+        >
           <div className="flex flex-wrap items-end gap-3">
             <Field
               label="Début"
@@ -314,17 +305,12 @@ export function SettingsForm({
               defaultValue={minutesToTimeInput(settings.journeeFinMinute)}
             />
           </div>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Pause déjeuner et trajets</legend>
-          <p className="mb-2 text-sm text-muted">
-            Une journée entière reçoit la pause d’office : le temps facturé ne change pas, le bloc
-            d’agenda s’allonge d’autant et laisse la pause libre. Laissez les deux heures vides
-            pour ne poser aucune pause.
-          </p>
+        <ReglageLigne
+          titre="Pause déjeuner et trajets"
+          aide={<>Une journée entière reçoit la pause d’office : le temps facturé ne change pas, le bloc d’agenda s’allonge d’autant et laisse la pause libre. Laissez les deux heures vides pour ne poser aucune pause.</>}
+        >
           <div className="flex flex-wrap items-end gap-3">
             <Field
               label="Début de la pause"
@@ -358,12 +344,9 @@ export function SettingsForm({
               hint="Posé avant et après une saisie chez le client. 0 = aucun trajet."
             />
           </div>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Unité d’affichage par défaut des nouvelles lignes</legend>
+        <ReglageLigne titre="Unité d’affichage par défaut des nouvelles lignes">
           <Select label="Unité" name="defaultDisplayUnit" defaultValue={settings.defaultDisplayUnit}>
             {DISPLAY_UNITS.map((u) => (
               <option key={u} value={u}>
@@ -371,12 +354,9 @@ export function SettingsForm({
               </option>
             ))}
           </Select>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Source d’engagement par défaut</legend>
+        <ReglageLigne titre="Source d’engagement par défaut">
           <Select
             label="Source"
             name="defaultEngagementSource"
@@ -391,12 +371,9 @@ export function SettingsForm({
           <p className="mt-2 text-sm text-muted">
             Ce réglage ne fixe qu’un défaut ; chaque ligne de prestation peut le surcharger.
           </p>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Fuseau horaire</legend>
+        <ReglageLigne titre="Fuseau horaire">
           {/* Le fuseau situe les blocs poussés dans l'agenda : il ne décale
               aucune minute saisie, il dit dans quel fuseau les lire. Il se
               règle ici, plus dans un fichier — et son défaut est celui de la
@@ -413,12 +390,9 @@ export function SettingsForm({
             Il n’est utilisé que pour situer les blocs déposés dans l’agenda Google. Les heures
             saisies ne bougent pas.
           </p>
-        </fieldset>
-      </Card>
+        </ReglageLigne>
 
-      <Card>
-        <fieldset>
-          <legend className="mb-2 font-medium">Exercice</legend>
+        <ReglageLigne titre="Exercice">
           <div className="flex flex-wrap gap-4">
             <Select
               label="Mois de début d’exercice"
@@ -443,12 +417,20 @@ export function SettingsForm({
               className="w-48"
             />
           </div>
-        </fieldset>
+        </ReglageLigne>
+
       </Card>
 
-      <Button type="submit" variant="primary" disabled={pending} className="self-start">
-        {pending ? 'Enregistrement…' : 'Enregistrer'}
-      </Button>
+      <BarreEnregistrement
+        formulaire={formulaire}
+        enCours={pending}
+        version={rows}
+        enregistre={state}
+        onAnnuler={() => {
+          formulaire.current?.reset()
+          setRows(slotsToRows(settings.slots))
+        }}
+      />
     </form>
 
     <Card className="mt-8">
