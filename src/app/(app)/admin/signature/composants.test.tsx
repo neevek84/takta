@@ -22,6 +22,26 @@ import { TestConnexion } from './TestConnexion'
 
 const SECRET = 'a1'.repeat(32)
 
+/** Le catalogue tel que la page le passe : Documenso et un second outil fictif. */
+const OUTILS = [
+  {
+    id: 'documenso',
+    libelle: 'Documenso',
+    champs: {
+      baseUrl: { libelle: "URL de l'instance Documenso", aide: 'Documenso 2.0 ou plus.' },
+      apiKey: { libelle: "Clé d'API", aide: '' },
+    },
+  },
+  {
+    id: 'autre',
+    libelle: 'Autre outil',
+    champs: {
+      baseUrl: { libelle: "URL de l'API Autre", aide: '' },
+      apiKey: { libelle: 'Jeton Autre', aide: '' },
+    },
+  },
+]
+
 beforeEach(() => {
   enregistrerSignature.mockReset().mockResolvedValue({ ok: true, message: 'Réglage enregistré.' })
   deconnecterSignature.mockReset().mockResolvedValue(undefined)
@@ -32,7 +52,7 @@ afterEach(cleanup)
 
 describe('ConnexionForm (signature)', () => {
   it('envoie l URL et la clé ; la clé repart vide et masquée', async () => {
-    render(<ConnexionForm baseUrl="" provenance="aucune" enregistreLe={null} />)
+    render(<ConnexionForm prestataires={OUTILS} prestataire="documenso" baseUrl="" provenance="aucune" enregistreLe={null} />)
     const cle = screen.getByLabelText("Clé d'API") as HTMLInputElement
     expect(cle.getAttribute('type')).toBe('password')
 
@@ -42,7 +62,8 @@ describe('ConnexionForm (signature)', () => {
 
     await waitFor(() => expect(enregistrerSignature).toHaveBeenCalled())
     const fd = enregistrerSignature.mock.calls[0]![1] as FormData
-    expect({ baseUrl: fd.get('baseUrl'), apiKey: fd.get('apiKey') }).toEqual({
+    expect({ prestataire: fd.get('prestataire'), baseUrl: fd.get('baseUrl'), apiKey: fd.get('apiKey') }).toEqual({
+      prestataire: 'documenso',
       baseUrl: 'https://sign.invalid',
       apiKey: 'cle-de-test',
     })
@@ -50,15 +71,28 @@ describe('ConnexionForm (signature)', () => {
   })
 
   it('une clé déjà enregistrée : laisser vide pour la conserver, et Déconnecter', () => {
-    render(<ConnexionForm baseUrl="https://sign.invalid" provenance="ecran" enregistreLe={new Date()} />)
+    render(<ConnexionForm prestataires={OUTILS} prestataire="documenso" baseUrl="https://sign.invalid" provenance="ecran" enregistreLe={new Date()} />)
     expect(document.body.textContent).toContain('laisser vide pour conserver')
     expect(screen.getByRole('button', { name: 'Déconnecter' })).toBeTruthy()
   })
 })
 
+describe('ConnexionForm : choix de l outil', () => {
+  it('change les libellés et ne garde pas la clé d un autre outil', async () => {
+    render(<ConnexionForm prestataires={OUTILS} prestataire="documenso" baseUrl="https://sign.invalid" provenance="ecran" enregistreLe={new Date()} />)
+    expect(document.body.textContent).toContain('laisser vide pour conserver')
+
+    await userEvent.selectOptions(screen.getByLabelText('Outil'), 'autre')
+
+    expect(screen.getByLabelText("URL de l'API Autre")).toBeTruthy()
+    expect(screen.getByLabelText('Jeton Autre')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('laisser vide pour conserver')
+  })
+})
+
 describe('réglages illisibles', () => {
   it('ConnexionForm le dit et propose Déconnecter même sans clé lisible', () => {
-    render(<ConnexionForm baseUrl="" provenance="aucune" enregistreLe={null} ligne illisible />)
+    render(<ConnexionForm prestataires={OUTILS} prestataire="documenso" baseUrl="" provenance="aucune" enregistreLe={null} ligne illisible />)
     expect(document.body.textContent).toContain('Réglage enregistré illisible')
     expect(screen.getByRole('button', { name: 'Déconnecter' })).toBeTruthy()
   })

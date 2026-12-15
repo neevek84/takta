@@ -161,7 +161,7 @@ async function verifierInstance(
   ]
 }
 
-function verifierSmtp(configure: boolean): Verification {
+export function verifierSmtp(configure: boolean): Verification {
   return configure
     ? { cle: 'smtp', etat: 'ok', texte: 'SMTP est configuré : le code du client pourra partir.' }
     : {

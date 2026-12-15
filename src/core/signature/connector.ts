@@ -103,8 +103,42 @@ export interface SignatureConnector {
   renouveler(externalId: string): Promise<string>
   /** retire l'enveloppe : plus personne ne peut la signer */
   annuler(externalId: string): Promise<void>
-  /** l'adresse que le cadre embarqué charge pour ce jeton, nom et adresse verrouillés */
-  urlEmbarquee(jetonSignataire: string, signataire: SignatureContact): string
+  /**
+   * L'adresse où le client signe pour ce jeton, nom et adresse verrouillés —
+   * chargée dans le cadre embarqué, ou ouverte dans un nouvel onglet selon
+   * l'`affichage` du prestataire.
+   *
+   * Asynchrone : certains prestataires ne rendent qu'un lien court, à usage
+   * unique, qu'il faut redemander à chaque ouverture de la page client.
+   */
+  urlEmbarquee(jetonSignataire: string, signataire: SignatureContact): Promise<string>
+}
+
+/**
+ * Comment le client signe : dans un cadre embarqué dans la page `/v/…`, ou
+ * dans un nouvel onglet chez le prestataire quand celui-ci refuse d'être
+ * encadré. Le cadre reste le choix par défaut.
+ */
+export type SignatureAffichage = 'CADRE' | 'ONGLET'
+
+/**
+ * Les valeurs du champ `action` (ou équivalent) des messages que le cadre du
+ * prestataire poste à la page. Chaque prestataire a les siennes ; la page ne
+ * connaît que ces trois sens. Ces messages ne sont **crus sur rien** : ils ne
+ * font que déclencher une relecture de l'état chez le prestataire.
+ */
+export interface SignatureEvenementsCadre {
+  signe: readonly string[]
+  refuse: readonly string[]
+  erreur: readonly string[]
+}
+
+/** Ce qu'un webhook de prestataire apprend à Takta, une fois lu. */
+export interface SignatureWebhookLu {
+  /** identifiants possibles de l'enveloppe, à chercher dans `ExternalLink` */
+  candidats: string[]
+  /** identifiant de l'événement, pour ignorer un rejeu */
+  eventId: string
 }
 
 /**

@@ -5,10 +5,12 @@ import type { SignatureFetchLike } from '@/core/signature/connector'
 import { readAuditSince, currentAuditSeq } from '@/services/audit'
 import {
   PROVIDER_DOCUMENSO_WEBHOOK,
+  enregistrerConnexion,
   enregistrerConnexionDocumenso,
   genererSecretWebhook,
   lireConfigurationDocumenso,
   lireSecretWebhook,
+  origineCadreEnVigueur,
   origineDocumensoEnVigueur,
   retirerConnexionDocumenso,
   testerConfigurationSignature,
@@ -55,10 +57,17 @@ afterAll(async () => {
   })
 })
 
+/** La configuration en vigueur, l'outil réduit à son identifiant. */
+async function lire() {
+  const c = await lireConfigurationDocumenso()
+  return { ...c, prestataire: c.prestataire?.id ?? null }
+}
+
 describe('la configuration en vigueur : écran > environnement', () => {
   it('rien de posé : aucune configuration', async () => {
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'aucune',
+      prestataire: null,
       baseUrl: '',
       apiKey: '',
     })
@@ -68,8 +77,9 @@ describe('la configuration en vigueur : écran > environnement', () => {
   it('les variables d environnement restent un repli', async () => {
     process.env.DOCUMENSO_URL = 'https://env.documenso.test/'
     process.env.DOCUMENSO_API_KEY = CLE_ENV
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'env',
+      prestataire: 'documenso',
       baseUrl: 'https://env.documenso.test/',
       apiKey: CLE_ENV,
     })
@@ -91,8 +101,9 @@ describe('la configuration en vigueur : écran > environnement', () => {
     })
     expect(r.ok).toBe(true)
 
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'ecran',
+      prestataire: 'documenso',
       baseUrl: 'https://sign.exemple.test',
       apiKey: CLE_ECRAN,
     })
@@ -156,8 +167,9 @@ describe('enregistrerConnexionDocumenso', () => {
       apiKey: '',
     })
     expect(r.ok).toBe(true)
-    expect(await lireConfigurationDocumenso()).toEqual({
+    expect(await lire()).toEqual({
       provenance: 'ecran',
+      prestataire: 'documenso',
       baseUrl: 'https://autre.exemple.test',
       apiKey: CLE_ECRAN,
     })
@@ -202,9 +214,10 @@ describe('enregistrerConnexionDocumenso', () => {
       entityId: 'signature',
     })
     expect(journal[0]!.payload).toMatchObject({
-      documensoUrl: 'https://sign.exemple.test',
+      prestataire: 'documenso',
+      signatureUrl: 'https://sign.exemple.test',
     })
-    expect(journal[1]!.payload).toMatchObject({ documensoUrl: '' })
+    expect(journal[1]!.payload).toMatchObject({ signatureUrl: '' })
     expect(JSON.stringify(journal)).not.toContain(CLE_ECRAN)
   })
 })
@@ -258,6 +271,7 @@ describe('vueReglagesSignature', () => {
     expect(await vueReglagesSignature()).toEqual({
       connexion: {
         provenance: 'aucune',
+        prestataire: null,
         baseUrl: '',
         enregistreLe: null,
         ligne: false,
@@ -367,5 +381,55 @@ describe('testerConfigurationSignature', () => {
     expect(r.ok).toBe(false)
     expect(r.verifications.find((v) => v.cle === 'smtp')?.etat).toBe('echec')
     expect(r.verifications.find((v) => v.cle === 'cle')?.etat).toBe('ok')
+  })
+})
+
+describe('enregistrerConnexion', () => {
+  it('refuse un outil hors catalogue, sans rien enregistrer', async () => {
+    const r = await enregistrerConnexion({ userId, prestataire: 'inconnu', baseUrl: 'https://x.test', apiKey: 'k' })
+    expect(r).toEqual({ ok: false, erreurs: ["Cet outil de signature n'est pas pris en charge."] })
+    expect((await lire()).provenance).toBe('aucune')
+  })
+})
+
+describe('changer d outil', () => {
+  it('enregistrer DocuSeal retire Documenso : un seul outil par instance', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const r = await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'cle-docuseal' })
+    expect(r.ok).toBe(true)
+    expect(await lire()).toEqual({ provenance: 'ecran', prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'cle-docuseal' })
+    // DocuSeal se signe dans un nouvel onglet : aucun cadre n'est permis.
+    expect(await origineCadreEnVigueur()).toBe('')
+    expect((await vueReglagesSignature()).connexion.prestataire).toBe('docuseal')
+  })
+
+  it('la clé d un autre outil ne se conserve pas', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const r = await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: '' })
+    expect(r).toEqual({ ok: false, erreurs: ["La clé d'API est requise."] })
+  })
+})
+
+describe('changer d outil avec des envois en attente', () => {
+  it('refuse tant qu un envoi attend chez l outil actuel ; accepte une fois clos', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const client = await prisma.client.create({ data: { name: 'REGLAGES changement' } })
+    const mission = await prisma.mission.create({ data: { clientId: client.id, label: 'M' } })
+    const cra = await prisma.cra.create({ data: { missionId: mission.id, userId, month: new Date('2026-10-01T00:00:00Z'), status: 'ENVOYE' } })
+    await prisma.signatureRequest.create({ data: { craId: cra.id, provider: 'documenso', status: 'EN_ATTENTE' } })
+    try {
+      const r = await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'k' })
+      expect(r.ok).toBe(false)
+      expect(!r.ok && r.erreurs[0]).toContain('1 envoi est en attente')
+      expect((await lire()).prestataire).toBe('documenso')
+
+      // Le même outil se règle toujours : corriger une URL ne doit pas être bloqué.
+      expect((await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign2.exemple.test', apiKey: '' })).ok).toBe(true)
+
+      await prisma.signatureRequest.update({ where: { craId: cra.id }, data: { status: 'SIGNE' } })
+      expect((await enregistrerConnexion({ userId, prestataire: 'docuseal', baseUrl: 'https://docuseal.exemple.test/api', apiKey: 'k' })).ok).toBe(true)
+    } finally {
+      await prisma.client.delete({ where: { id: client.id } })
+    }
   })
 })

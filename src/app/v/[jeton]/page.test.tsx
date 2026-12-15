@@ -2,15 +2,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 
-const { resoudreLien, lireVueClient, lienDeLaSession, origineDocumensoEnVigueur } = vi.hoisted(() => ({
+const { resoudreLien, lireVueClient, lienDeLaSession, origineCadreEnVigueur } = vi.hoisted(() => ({
   resoudreLien: vi.fn(),
   lireVueClient: vi.fn(),
   lienDeLaSession: vi.fn(),
-  origineDocumensoEnVigueur: vi.fn(),
+  origineCadreEnVigueur: vi.fn(),
 }))
 
 vi.mock('@/services/signature/lien-client', () => ({ resoudreLien, lireVueClient }))
-vi.mock('@/services/signature/reglages', () => ({ origineDocumensoEnVigueur }))
+vi.mock('@/services/signature/reglages', () => ({ origineCadreEnVigueur }))
 vi.mock('./session', () => ({ lienDeLaSession }))
 vi.mock('./actions', () => ({ confirmerSignature: vi.fn(), renouvelerSignature: vi.fn() }))
 // Ce test porte sur la politique de la page, pas sur ses composants.
@@ -42,7 +42,7 @@ beforeEach(() => {
   resoudreLien.mockReset().mockResolvedValue({ etat: 'ACTIF', lienId: 'l1' })
   lienDeLaSession.mockReset().mockResolvedValue(null)
   lireVueClient.mockReset()
-  origineDocumensoEnVigueur.mockReset().mockResolvedValue('https://sign.exemple.test')
+  origineCadreEnVigueur.mockReset().mockResolvedValue('https://sign.exemple.test')
 })
 afterEach(() => {
   cleanup()
@@ -56,7 +56,7 @@ describe('page client — la politique des cadres', () => {
   })
 
   it('n autorise aucun cadre sans instance configurée', async () => {
-    origineDocumensoEnVigueur.mockResolvedValue('')
+    origineCadreEnVigueur.mockResolvedValue('')
     await rendre()
     expect(politiques()).toEqual(["frame-src 'none'"])
   })
@@ -65,5 +65,44 @@ describe('page client — la politique des cadres', () => {
     resoudreLien.mockResolvedValue({ etat: 'INCONNU', lienId: null })
     await rendre()
     expect(politiques()).toEqual(['frame-src https://sign.exemple.test'])
+  })
+})
+
+describe('page client — comment le client signe', () => {
+  function vue(affichage: 'CADRE' | 'ONGLET') {
+    return {
+      etat: 'ACTIF',
+      document: {},
+      statut: 'A_SIGNER',
+      signeLe: null,
+      refuseLe: null,
+      motifRefus: '',
+      empreinte: 'abcdef0123456789',
+      pdfSigneDisponible: false,
+      urlEmbarquee: 'https://sign.exemple.test/signer/j1',
+      affichage,
+      evenementsCadre: { signe: [], refuse: [], erreur: [] },
+    }
+  }
+
+  beforeEach(() => {
+    lienDeLaSession.mockResolvedValue('l1')
+  })
+
+  it('outil en nouvel onglet : un lien qui ouvre la page de signature, pas de cadre', async () => {
+    lireVueClient.mockResolvedValue(vue('ONGLET'))
+    await rendre()
+    const lien = Array.from(document.querySelectorAll('a')).find((a) => a.textContent === 'Ouvrir la page de signature')
+    expect(lien?.getAttribute('href')).toBe('https://sign.exemple.test/signer/j1')
+    expect(lien?.getAttribute('target')).toBe('_blank')
+    expect(lien?.getAttribute('rel')).toContain('noopener')
+    expect(document.body.textContent).not.toContain('dans le cadre ci-dessous')
+  })
+
+  it('outil en cadre : la consigne du cadre, pas de lien d ouverture', async () => {
+    lireVueClient.mockResolvedValue(vue('CADRE'))
+    await rendre()
+    expect(document.body.textContent).toContain('dans le cadre ci-dessous')
+    expect(document.body.textContent).not.toContain('Ouvrir la page de signature')
   })
 })

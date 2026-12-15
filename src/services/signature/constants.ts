@@ -14,3 +14,6 @@ export { ENTITY_CRA } from '@/core/sync/policy'
 
 /** Identifiant du premier prestataire implémenté. */
 export const PROVIDER_DOCUMENSO = 'documenso'
+
+/** Identifiant écrit dans `SignatureRequest.provider` pour un PDF signé déposé à la main. */
+export const PROVIDER_MANUEL = 'manuel'

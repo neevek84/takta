@@ -33,6 +33,7 @@ afterEach(() => {
 })
 
 const URL_CADRE = 'https://sign.exemple.fr/embed/sign/jeton-1#abc'
+const EVENEMENTS = { signe: ['document-completed'], refuse: ['document-rejected'], erreur: ['document-error'] }
 
 function poster(source: MessageEventSource | null, origin: string, action: string) {
   window.dispatchEvent(new MessageEvent('message', { data: { action }, origin, source }))
@@ -41,7 +42,7 @@ function poster(source: MessageEventSource | null, origin: string, action: strin
 describe('CadreSignature', () => {
   it('sur « signé » venu du cadre, demande au serveur de relire', async () => {
     const confirmer = vi.fn().mockResolvedValue(undefined)
-    const { container } = render(<CadreSignature url={URL_CADRE} confirmer={confirmer} renouveler={vi.fn()} />)
+    const { container } = render(<CadreSignature url={URL_CADRE} evenements={EVENEMENTS} confirmer={confirmer} renouveler={vi.fn()} />)
     const iframe = container.querySelector('iframe')!
     poster(iframe.contentWindow, 'https://sign.exemple.fr', 'document-completed')
     await waitFor(() => expect(confirmer).toHaveBeenCalledTimes(1))
@@ -54,7 +55,7 @@ describe('CadreSignature', () => {
     window.addEventListener('unhandledrejection', surRejet)
     const confirmer = vi.fn().mockRejectedValue(new Error('500'))
     const { container, findByText } = render(
-      <CadreSignature url={URL_CADRE} confirmer={confirmer} renouveler={vi.fn()} />,
+      <CadreSignature url={URL_CADRE} evenements={EVENEMENTS} confirmer={confirmer} renouveler={vi.fn()} />,
     )
     const iframe = container.querySelector('iframe')!
     poster(iframe.contentWindow, 'https://sign.exemple.fr', 'document-completed')
@@ -69,7 +70,7 @@ describe('CadreSignature', () => {
     refresh.mockClear()
     const renouveler = vi.fn().mockRejectedValue(new Error('500'))
     const { container, findByText } = render(
-      <CadreSignature url={URL_CADRE} confirmer={vi.fn()} renouveler={renouveler} />,
+      <CadreSignature url={URL_CADRE} evenements={EVENEMENTS} confirmer={vi.fn()} renouveler={renouveler} />,
     )
     const iframe = container.querySelector('iframe')!
     poster(iframe.contentWindow, 'https://sign.exemple.fr', 'document-error')
@@ -80,7 +81,7 @@ describe('CadreSignature', () => {
 
   it('IGNORE un message d une autre origine ou d une autre fenêtre', async () => {
     const confirmer = vi.fn()
-    const { container } = render(<CadreSignature url={URL_CADRE} confirmer={confirmer} renouveler={vi.fn()} />)
+    const { container } = render(<CadreSignature url={URL_CADRE} evenements={EVENEMENTS} confirmer={confirmer} renouveler={vi.fn()} />)
     const iframe = container.querySelector('iframe')!
     poster(iframe.contentWindow, 'https://pirate.test', 'document-completed')
     poster(window, 'https://sign.exemple.fr', 'document-completed')
@@ -89,7 +90,7 @@ describe('CadreSignature', () => {
   })
 
   it('propose toujours d ouvrir le document dans un nouvel onglet', () => {
-    const { getByText } = render(<CadreSignature url={URL_CADRE} confirmer={vi.fn()} renouveler={vi.fn()} />)
+    const { getByText } = render(<CadreSignature url={URL_CADRE} evenements={EVENEMENTS} confirmer={vi.fn()} renouveler={vi.fn()} />)
     const lien = getByText(/nouvel onglet/) as HTMLAnchorElement
     expect(lien.getAttribute('href')).toBe(URL_CADRE)
     expect(lien.getAttribute('rel')).toContain('noopener')

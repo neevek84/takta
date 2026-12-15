@@ -163,7 +163,7 @@ export function createDocumensoConnector(args: {
       await poster('/envelope/cancel', { envelopeId: await enveloppe(externalId) })
     },
 
-    urlEmbarquee(jetonSignataire: string, signataire: SignatureContact): string {
+    async urlEmbarquee(jetonSignataire: string, signataire: SignatureContact): Promise<string> {
       // Le format du composant officiel `@documenso/embed-react` : options en
       // JSON, encodées URI puis base64, dans le fragment — qui ne part jamais
       // au serveur.

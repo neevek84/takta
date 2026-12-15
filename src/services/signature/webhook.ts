@@ -1,10 +1,10 @@
 import { prisma } from '@/db/client'
-import { verifierSecretDocumenso, verifyWebhookSignature } from '@/core/signature/webhook'
+import { verifierSecretPartage, verifyWebhookSignature } from '@/core/signature/webhook'
 import type { SignatureConnector, SignatureEtat } from '@/core/signature/connector'
 import type { Mailer } from '@/services/notify'
 import { applySignatureStatus, type SignatureEffet } from './apply'
 import { ENTITY_CRA, PROVIDER_DOCUMENSO } from './constants'
-import { parseDocumensoWebhook } from './documenso'
+import { prestataireParId } from './catalogue'
 import { lireSecretWebhook } from './reglages'
 import { getSignatureConnector } from './registry'
 
@@ -43,20 +43,25 @@ export async function handleSignatureWebhook(args: {
   secret?: string
   connector?: SignatureConnector | null
   mailer?: Mailer | null
+  /** l'outil qui livre, lu dans l'URL ; Documenso par défaut (route historique) */
+  prestataire?: string
 }): Promise<WebhookOutcome> {
+  const prestataire = prestataireParId(args.prestataire ?? PROVIDER_DOCUMENSO)
+  if (prestataire === null) return { ok: false, raison: 'CHARGE_ILLISIBLE' }
+
   // Le secret d'Administration · Signature, sinon `SIGNATURE_WEBHOOK_SECRET`.
   const secret = args.secret ?? (await lireSecretWebhook())
 
   const authentique =
-    verifierSecretDocumenso(args.secretHeader, secret) ||
+    verifierSecretPartage(args.secretHeader, secret) ||
     verifyWebhookSignature(args.rawBody, args.signatureHeader, secret)
   if (!authentique) return { ok: false, raison: 'SIGNATURE_INVALIDE' }
 
-  const lu = parseDocumensoWebhook(args.rawBody)
+  const lu = prestataire.webhook.lire(args.rawBody)
   if (lu === null) return { ok: false, raison: 'CHARGE_ILLISIBLE' }
 
   const lien = await prisma.externalLink.findFirst({
-    where: { entityType: ENTITY_CRA, provider: PROVIDER_DOCUMENSO, externalId: { in: lu.candidats } },
+    where: { entityType: ENTITY_CRA, provider: prestataire.id, externalId: { in: lu.candidats } },
     select: { entityId: true, externalId: true },
   })
   if (lien === null) return { ok: false, raison: 'LIEN_INCONNU' }
@@ -74,7 +79,7 @@ export async function handleSignatureWebhook(args: {
 
   try {
     await prisma.signatureWebhookEvent.create({
-      data: { provider: PROVIDER_DOCUMENSO, eventId: lu.eventId },
+      data: { provider: prestataire.id, eventId: lu.eventId },
     })
   } catch {
     // L'unicité (provider, eventId) a parlé : cet événement a déjà été traité.
@@ -91,7 +96,7 @@ export async function handleSignatureWebhook(args: {
   })
 
   await prisma.externalLink.updateMany({
-    where: { entityType: ENTITY_CRA, entityId: lien.entityId, provider: PROVIDER_DOCUMENSO },
+    where: { entityType: ENTITY_CRA, entityId: lien.entityId, provider: prestataire.id },
     data: { syncState: etat.statut, syncedAt: new Date() },
   })
 
