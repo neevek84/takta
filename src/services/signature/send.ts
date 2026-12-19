@@ -7,7 +7,7 @@ import { gabaritEnvoiClient } from '@/core/notify/signature'
 import type { SignatureConnector, SignatureDepot } from '@/core/signature/connector'
 import type { CraStatus } from '@/core/types'
 import { actorOf, appendAudit } from '@/services/audit'
-import { transitionCra } from '@/services/cra'
+import { ecrireTransition, journaliserTransition, type CraRowWithMission } from '@/services/cra'
 import { buildCraPdf } from '@/services/cra-pdf'
 import { readSmtpConfig, type Mailer } from '@/services/notify'
 import { ENTITY_CRA } from './constants'
@@ -116,8 +116,12 @@ export async function sendCraForSignature(
   let numero = 0
 
   let jeton: string
+  let ecrit: { row: CraRowWithMission; next: CraStatus }
+  // Un envoi précédent resté « en attente » chez le prestataire : il est
+  // remplacé, son enveloppe sera retirée une fois le nouvel envoi écrit.
+  let enveloppeRemplacee: string | null = null
   try {
-    jeton = await prisma.$transaction(async (tx) => {
+    ;({ jeton, ecrit } = await prisma.$transaction(async (tx) => {
     // Prise de possession optimiste : si le CRA a bougé depuis la lecture
     // (double envoi, autre onglet), on annule tout plutôt que d'écraser
     // l'envoi que l'autre appel vient de faire partir.
@@ -126,8 +130,19 @@ export async function sendCraForSignature(
       data: { updatedAt: new Date() },
     })
     if (claim.count !== 1) throw new EnvoiConcurrent()
-    const precedent = await tx.signatureRequest.findUnique({ where: { craId }, select: { numero: true } })
+    const precedent = await tx.signatureRequest.findUnique({
+      where: { craId },
+      select: { numero: true, status: true, externalId: true, provider: true },
+    })
     numero = (precedent?.numero ?? 0) + 1
+    if (
+      precedent !== null &&
+      precedent.status === 'EN_ATTENTE' &&
+      precedent.provider === connector.provider &&
+      precedent.externalId !== depot.externalId
+    ) {
+      enveloppeRemplacee = precedent.externalId
+    }
 
     await cloreEnvoiCourant(tx, craId, maintenant)
     await revoquerLiensDuCra(tx, craId, maintenant)
@@ -175,20 +190,31 @@ export async function sendCraForSignature(
       update: { externalId: depot.externalId, syncState: 'EN_ATTENTE', syncedAt: maintenant },
     })
 
-    return creerLienClient(tx, { craId, numero, jetonSignataire: depot.jetonSignataire })
-    })
+    const lien = await creerLienClient(tx, { craId, numero, jetonSignataire: depot.jetonSignataire })
+
+    // **Dans la même transaction que la demande.** Écrits en deux temps, un
+    // échec entre les deux laissait un brouillon portant une demande de
+    // signature en attente (incident du 19/12/2026).
+    const t = await ecrireTransition(tx, { userId, craId, t: transition, statutLu: statut, arme: false })
+    return { jeton: lien, ecrit: t }
+    }))
   } catch (e) {
     if (e instanceof EnvoiConcurrent) {
       // L'enveloppe créée chez le prestataire est orpheline : on la retire, au mieux.
       await connector.annuler(depot.externalId).catch(() => {})
       return echec('TRANSITION_IMPOSSIBLE')
     }
+    // Rien n'a été écrit chez nous : l'enveloppe déposée est orpheline.
+    await connector.annuler(depot.externalId).catch(() => {})
     throw e
   }
 
-  // `transitionCra`, jamais un `cra.update` direct : c'est lui qui consigne
-  // `cra.envoye` au journal.
-  const vue = await transitionCra(userId, craId, transition)
+  // Le journal de la transition (`cra.envoye`), comme le ferait `transitionCra`.
+  await journaliserTransition(userId, ecrit.row, transition, statut, ecrit.next, 0)
+
+  if (enveloppeRemplacee !== null) {
+    await connector.annuler(enveloppeRemplacee).catch(() => {})
+  }
 
   const acteur = await actorOf(userId)
   const charge = { missionId: cra.missionId, month: mois, provider: connector.provider, externalId: depot.externalId, numero, empreinte }
@@ -211,5 +237,5 @@ export async function sendCraForSignature(
     mailer: options.mailer ?? null,
   })
 
-  return { ok: true, externalId: depot.externalId, status: vue.status, numero, courrielEnvoye: courriel.envoye }
+  return { ok: true, externalId: depot.externalId, status: ecrit.next, numero, courrielEnvoye: courriel.envoye }
 }

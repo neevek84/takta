@@ -137,6 +137,9 @@ const WITH_MISSION = {
   },
 } as const
 
+/** Une ligne de CRA telle que la lisent les écrans : mission, client, demande de signature. */
+export type CraRowWithMission = Prisma.CraGetPayload<{ include: typeof WITH_MISSION }>
+
 type Row = {
   id: string
   missionId: string
@@ -359,83 +362,102 @@ export async function transitionCra(
   // qui ait à tenir le verrou d'écriture.
   const arme = next === 'VALIDE' && (await isDolibarrPushArmed(current.missionId))
 
+  const { row, previsionnelAnnule } = await prisma.$transaction((tx) =>
+    ecrireTransition(tx, { userId, craId, t, statutLu: current.status as CraStatus, arme }),
+  )
+
+  await journaliserTransition(userId, row, t, current.status as CraStatus, next, previsionnelAnnule)
+  return toView(row, await craAvecArchive([row.id]))
+}
+
+/**
+ * Le cœur de `transitionCra`, **dans la transaction de l'appelant**. Sert à
+ * l'envoi pour signature : la demande et le passage en `ENVOYE` doivent
+ * tomber ensemble, sinon un échec entre les deux laisse un brouillon portant
+ * une demande de signature en attente (incident du 19/12/2026).
+ *
+ * L'appelant consigne ensuite la transition avec `journaliserTransition`,
+ * après la validation de sa transaction.
+ */
+export async function ecrireTransition(
+  tx: Prisma.TransactionClient,
+  args: { userId: string; craId: string; t: CraTransition; statutLu: CraStatus; arme: boolean },
+): Promise<{ row: CraRowWithMission; next: CraStatus; previsionnelAnnule: number }> {
+  const { userId, craId, t, arme } = args
+  const current = { status: args.statutLu }
+  const next = applyTransition(current.status, t)
   let previsionnelAnnule = 0
-  const row = await prisma.$transaction(async (tx) => {
-    // **Écriture gardée sur l'état lu.** La lecture précède la transaction :
-    // deux appels concurrents (confirmation de la page client, webhook,
-    // balayage) liraient tous deux ENVOYE et valideraient deux fois — deux
-    // `cra.valide`, deux mises en file. La garde `status: current.status` fait
-    // de l'écriture un compare-and-set : le second ne trouve plus la ligne
-    // dans l'état attendu, et sa transition est impossible — ce qu'elle est
-    // devenue.
-    const { count } = await tx.cra.updateMany({
-      where: { id: craId, status: current.status },
-      data: { status: next },
-    })
-    if (count === 0) throw new InvalidTransitionError(current.status as CraStatus, t)
-    const updated = await tx.cra.findUniqueOrThrow({ where: { id: craId }, include: WITH_MISSION })
-
-    // La mise en file est transactionnelle avec le changement d'état, dans les
-    // deux sens. Un CRA validé sans ligne de file, c'est un mois verrouillé
-    // que plus rien ne poussera jamais : Dolibarr resterait vide, l'écran de
-    // synchronisation muet, et personne ne le saurait avant la facture
-    // manquante. Une ligne sans validation, à l'inverse, ferait pousser des
-    // temps que l'utilisateur peut encore modifier.
-    //
-    // Le `payload` reste vide, comme pour l'agenda : la cible est un CRA, et
-    // un CRA se relit. Le drainage retrouve mission, mois et saisies en base
-    // au moment où il pousse — y figer le mois ici ne servirait qu'à porter
-    // une copie qui peut devenir fausse.
-    if (arme) {
-      await enqueueSync(tx, {
-        userId,
-        entityType: ENTITY_CRA,
-        entityId: craId,
-        provider: DOLIBARR,
-      })
-    }
-
-    // Un mois validé est un mois clos : un jour qui y était **prévu** et qui
-    // n'a pas eu lieu n'aura plus lieu. Le laisser vivre le figerait pour
-    // toujours — ni réalisable, ni annulable — tout en le comptant comme
-    // consommé sur l'engagement de la mission. L'annulation tombe donc dans la
-    // même transaction que la validation.
-    if (next === 'VALIDE') {
-      // Seulement celui que ce CRA couvre : valider une commande ne doit pas
-      // emporter les jours prévus d'une autre prestation de la mission.
-      previsionnelAnnule = await annulerPrevisionnelDuMois(tx, {
-        userId,
-        missionId: updated.missionId,
-        lineId: updated.lineId,
-        month: updated.month.toISOString().slice(0, 7),
-      })
-    }
-
-    return updated
+  const { count } = await tx.cra.updateMany({
+    where: { id: craId, status: current.status },
+    data: { status: next },
   })
+  if (count === 0) throw new InvalidTransitionError(current.status as CraStatus, t)
+  const updated = await tx.cra.findUniqueOrThrow({ where: { id: craId }, include: WITH_MISSION })
 
-  // Consigné après la transaction : le journal atteste de ce qui a eu lieu, et
-  // une transaction annulée n'a rien fait avoir lieu. `applyTransition` lève
-  // **avant** l'écriture — une transition impossible ne laisse donc rien ici
-  // sans qu'aucune garde supplémentaire soit nécessaire.
+  // La mise en file est transactionnelle avec le changement d'état, dans les
+  // deux sens. Un CRA validé sans ligne de file, c'est un mois verrouillé
+  // que plus rien ne poussera jamais : Dolibarr resterait vide, l'écran de
+  // synchronisation muet, et personne ne le saurait avant la facture
+  // manquante. Une ligne sans validation, à l'inverse, ferait pousser des
+  // temps que l'utilisateur peut encore modifier.
+  //
+  // Le `payload` reste vide, comme pour l'agenda : la cible est un CRA, et
+  // un CRA se relit. Le drainage retrouve mission, mois et saisies en base
+  // au moment où il pousse — y figer le mois ici ne servirait qu'à porter
+  // une copie qui peut devenir fausse.
+  if (arme) {
+    await enqueueSync(tx, {
+      userId,
+      entityType: ENTITY_CRA,
+      entityId: craId,
+      provider: DOLIBARR,
+    })
+  }
+
+  // Un mois validé est un mois clos : un jour qui y était **prévu** et qui
+  // n'a pas eu lieu n'aura plus lieu. Le laisser vivre le figerait pour
+  // toujours — ni réalisable, ni annulable — tout en le comptant comme
+  // consommé sur l'engagement de la mission. L'annulation tombe donc dans la
+  // même transaction que la validation.
+  if (next === 'VALIDE') {
+    // Seulement celui que ce CRA couvre : valider une commande ne doit pas
+    // emporter les jours prévus d'une autre prestation de la mission.
+    previsionnelAnnule = await annulerPrevisionnelDuMois(tx, {
+      userId,
+      missionId: updated.missionId,
+      lineId: updated.lineId,
+      month: updated.month.toISOString().slice(0, 7),
+    })
+  }
+
+  return { row: updated, next, previsionnelAnnule }
+}
+
+/** Consigne une transition au journal, une fois sa transaction validée. */
+export async function journaliserTransition(
+  userId: string,
+  row: CraRowWithMission,
+  t: CraTransition,
+  statutAvant: CraStatus,
+  next: CraStatus,
+  previsionnelAnnule: number,
+): Promise<void> {
   await appendAudit({
     ...(await actorOf(userId)),
     action: ACTION_PAR_TRANSITION[t],
     entityType: 'Cra',
-    entityId: craId,
+    entityId: row.id,
     payload: {
       missionId: row.missionId,
       ...(row.lineId === TOUTE_LA_MISSION ? {} : { lineId: row.lineId }),
       month: row.month.toISOString().slice(0, 7),
-      statutAvant: current.status,
+      statutAvant,
       statutApres: next,
       // Ce qui a été emporté par la validation. Zéro est une information : il
       // dit que le mois n'avait rien de prévu, pas qu'on n'a pas regardé.
       ...(next === 'VALIDE' ? { previsionnelAnnule } : {}),
     },
   })
-
-  return toView(row, await craAvecArchive([row.id]))
 }
 
 /**

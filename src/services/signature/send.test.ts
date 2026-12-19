@@ -431,4 +431,18 @@ describe('lot 3b — envoi par l outil', () => {
     expect((await prisma.cra.findUniqueOrThrow({ where: { id: craId } })).status).toBe('BROUILLON')
     expect(courriels).toHaveLength(0)
   })
+
+  it('RATTRAPE UN BROUILLON RESTÉ AVEC UNE DEMANDE EN ATTENTE : renvoie et retire l ancienne enveloppe', async () => {
+    // L'état laissé en prod le 19/12/2026 : la demande écrite, la transition
+    // perdue. Un nouvel envoi doit repartir proprement.
+    const connector = createFakeSignatureConnector()
+    await sendCraForSignature(userId, craId, { connector, origine: ORIGINE, mailer })
+    await prisma.cra.update({ where: { id: craId }, data: { status: 'BROUILLON' } })
+
+    const r = await sendCraForSignature(userId, craId, { connector, origine: ORIGINE, mailer })
+    expect(r).toMatchObject({ ok: true, status: 'ENVOYE', numero: 2, externalId: 'ext-2' })
+    expect(connector.annulations).toEqual(['ext-1'])
+    expect((await prisma.cra.findUniqueOrThrow({ where: { id: craId } })).status).toBe('ENVOYE')
+    expect(await prisma.lienClient.count({ where: { craId, revokedAt: null } })).toBe(1)
+  })
 })
