@@ -108,6 +108,7 @@ export async function deposerPdfSigne(
       motifRefus: '',
       contenuFige: '',
       empreinte: '',
+      preuve: '',
       origine: '',
       sentAt: maintenant,
       relances: 0,

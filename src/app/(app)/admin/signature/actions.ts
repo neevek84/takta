@@ -3,7 +3,7 @@
 import { annoncer } from '@/services/annonce'
 import { revalidatePath } from 'next/cache'
 import { exigerAdministration } from '@/auth'
-import { PROVIDER_DOCUMENSO } from '@/services/signature/constants'
+import { PROVIDER_DOCUMENSO, PROVIDER_INTEGRE } from '@/services/signature/constants'
 import {
   enregistrerConnexion,
   genererSecretWebhook,
@@ -61,6 +61,14 @@ export async function enregistrerSignature(
   }
 
   revalidatePath(CHEMIN)
+  if (prestataire === PROVIDER_INTEGRE) {
+    return {
+      ok: true,
+      message:
+        'Signature intégrée activée : les prochains envois pour signature la proposeront au client. ' +
+        'Utilisez « Tester » pour vérifier que SMTP est réglé.',
+    }
+  }
   return {
     ok: true,
     message:

@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
 import { CraLecture } from '@/components/client/CraLecture'
+import { ApprobationIntegree } from '@/components/client/ApprobationIntegree'
 import { CadreSignature } from '@/components/client/CadreSignature'
 import { FormulaireCode } from '@/components/client/FormulaireCode'
 import { Banner } from '@/components/ui/Banner'
 import { lireVueClient, resoudreLien } from '@/services/signature/lien-client'
 import { origineCadreEnVigueur } from '@/services/signature/reglages'
-import { confirmerSignature, renouvelerSignature } from './actions'
+import { approuverAction, confirmerSignature, refuserAction, renouvelerSignature } from './actions'
 import { lienDeLaSession } from './session'
 
 export const dynamic = 'force-dynamic'
@@ -145,6 +146,26 @@ async function Contenu({
             evenements={vue.evenementsCadre}
             confirmer={confirmerSignature.bind(null, jeton)}
             renouveler={renouvelerSignature.bind(null, jeton)}
+          />
+        </>
+      )}
+
+      {vue.statut === 'A_SIGNER' && vue.affichage === 'INTEGRE' && vue.decisionEnregistree && (
+        <Banner tone="info" title="Votre décision est enregistrée">
+          Elle est en cours de traitement ; cette page se mettra à jour sous peu.
+        </Banner>
+      )}
+      {vue.statut === 'A_SIGNER' && vue.affichage === 'INTEGRE' && !vue.decisionEnregistree && (
+        <>
+          <p>
+            Vérifiez le détail ci-dessus, puis <strong>approuvez</strong> ou <strong>refusez</strong> ce
+            compte-rendu ci-dessous.
+          </p>
+          <ApprobationIntegree
+            empreinte={vue.empreinte}
+            signataireNom={vue.signataireNom}
+            approuver={approuverAction.bind(null, jeton)}
+            refuser={refuserAction.bind(null, jeton)}
           />
         </>
       )}

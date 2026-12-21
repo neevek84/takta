@@ -260,6 +260,14 @@ export interface VueClient {
   affichage: SignatureAffichage
   /** les messages du cadre de l'outil, pour la page ; vides en nouvel onglet */
   evenementsCadre: SignatureEvenementsCadre
+  /** le destinataire de l'envoi, pour préremplir le nom en signature intégrée */
+  signataireNom: string
+  /**
+   * Signature intégrée : le client a déjà décidé, et l'application de sa
+   * décision est en cours (ou reprendra au balayage). La page ne repropose
+   * pas le formulaire.
+   */
+  decisionEnregistree: boolean
 }
 
 const SANS_EVENEMENTS: SignatureEvenementsCadre = { signe: [], refuse: [], erreur: [] }
@@ -278,7 +286,7 @@ async function lienEtDemande(lienId: string) {
     where: { craId: lien.craId },
     select: {
       numero: true, status: true, externalId: true, contenuFige: true, empreinte: true,
-      motifRefus: true, completedAt: true, signataireNom: true, signataireEmail: true,
+      motifRefus: true, completedAt: true, signataireNom: true, signataireEmail: true, preuve: true,
     },
   })
   if (demande === null) return null
@@ -297,7 +305,7 @@ export async function lireVueClient(
   const vide: VueClient = {
     etat: 'INCONNU', document: null, statut: 'A_SIGNER', signeLe: null, refuseLe: null,
     motifRefus: '', empreinte: '', pdfSigneDisponible: false, urlEmbarquee: null,
-    affichage: 'CADRE', evenementsCadre: SANS_EVENEMENTS,
+    affichage: 'CADRE', evenementsCadre: SANS_EVENEMENTS, signataireNom: '', decisionEnregistree: false,
   }
 
   const lu = await lienEtDemande(lienId)
@@ -352,6 +360,8 @@ export async function lireVueClient(
     urlEmbarquee,
     affichage,
     evenementsCadre,
+    signataireNom: demande.signataireNom,
+    decisionEnregistree: demande.preuve !== '',
   }
 }
 

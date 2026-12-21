@@ -96,7 +96,10 @@ export async function lireConfigurationSignature(): Promise<ConfigurationSignatu
   // lignes coexistaient malgré tout, l'ordre du catalogue tranche.
   for (const prestataire of PRESTATAIRES) {
     const vue = await getInstanceCredential(prestataire.id)
-    if (vue === null || vue.baseUrl === '') continue
+    if (vue === null) continue
+    // La signature intégrée n'a ni instance ni clé : sa ligne seule vaut choix.
+    if (prestataire.integre === true) return { provenance: 'ecran', prestataire, baseUrl: '', apiKey: '' }
+    if (vue.baseUrl === '') continue
     const apiKey = await readInstanceSecret(prestataire.id)
     if (apiKey !== null && apiKey !== '') {
       // La clé ne vit plus dans l'environnement : la liste des variables
@@ -140,6 +143,7 @@ async function ligneEcran(): Promise<{
   for (const prestataire of PRESTATAIRES) {
     const vue = await getInstanceCredential(prestataire.id)
     if (vue === null) continue
+    if (prestataire.integre === true) return { prestataire, connectedAt: vue.connectedAt ?? null, lisible: true }
     const cle = await readInstanceSecret(prestataire.id)
     return { prestataire, connectedAt: vue.connectedAt ?? null, lisible: cle !== null && cle !== '' }
   }
@@ -228,6 +232,8 @@ export async function enregistrerConnexion(args: {
   const prestataire = prestataireParId(args.prestataire)
   if (prestataire === null) return { ok: false, erreurs: ["Cet outil de signature n'est pas pris en charge."] }
 
+  if (prestataire.integre === true) return enregistrerIntegre(args.userId, prestataire)
+
   const erreurs: string[] = []
   const baseUrl = normaliserUrl(args.baseUrl)
   if (baseUrl === 'identifiants') {
@@ -238,18 +244,8 @@ export async function enregistrerConnexion(args: {
     erreurs.push(`L'adresse de l'instance ${prestataire.libelle} doit être une URL complète, en http(s).`)
   }
 
-  // Changer d'outil abandonnerait les envois en attente chez l'ancien : leur
-  // état ne pourrait plus être relu, ni leur lien renouvelé. Ils doivent
-  // d'abord aboutir, ou être annulés.
-  const enAttente = await prisma.signatureRequest.count({
-    where: { status: 'EN_ATTENTE', provider: { notIn: [prestataire.id, PROVIDER_MANUEL] } },
-  })
-  if (enAttente > 0) {
-    erreurs.push(
-      `${enAttente} envoi${enAttente > 1 ? 's sont' : ' est'} en attente de signature chez l'outil actuel. ` +
-        `Laissez-${enAttente > 1 ? 'les' : 'le'} aboutir ou annulez-${enAttente > 1 ? 'les' : 'le'} avant de passer à ${prestataire.libelle}.`,
-    )
-  }
+  const bloquant = await envoisChezUnAutreOutil(prestataire)
+  if (bloquant !== null) erreurs.push(bloquant)
 
   let apiKey = args.apiKey.trim()
   const remplacee = apiKey !== ''
@@ -282,6 +278,41 @@ export async function enregistrerConnexion(args: {
     prestataire: prestataire.id,
     signatureUrl: baseUrl,
   })
+  return { ok: true }
+}
+
+/**
+ * Changer d'outil abandonnerait les envois en attente chez l'ancien : leur
+ * état ne pourrait plus être relu, ni leur lien renouvelé. Ils doivent
+ * d'abord aboutir, ou être annulés.
+ */
+async function envoisChezUnAutreOutil(prestataire: PrestataireSignature): Promise<string | null> {
+  const enAttente = await prisma.signatureRequest.count({
+    where: { status: 'EN_ATTENTE', provider: { notIn: [prestataire.id, PROVIDER_MANUEL] } },
+  })
+  if (enAttente === 0) return null
+  return (
+    `${enAttente} envoi${enAttente > 1 ? 's sont' : ' est'} en attente de signature chez l'outil actuel. ` +
+    `Laissez-${enAttente > 1 ? 'les' : 'le'} aboutir ou annulez-${enAttente > 1 ? 'les' : 'le'} avant de passer à ${prestataire.libelle}.`
+  )
+}
+
+/**
+ * Choisit la signature intégrée. Rien à saisir : la ligne d'instance porte
+ * le choix, son « secret » ne sert à rien d'autre qu'à garder la ligne
+ * homogène avec celles des prestataires.
+ */
+async function enregistrerIntegre(userId: string, prestataire: PrestataireSignature): Promise<ResultatEnregistrement> {
+  const bloquant = await envoisChezUnAutreOutil(prestataire)
+  if (bloquant !== null) return { ok: false, erreurs: [bloquant] }
+
+  await saveInstanceCredential({ provider: prestataire.id, secret: prestataire.id })
+  for (const autre of PRESTATAIRES) {
+    if (autre.id !== prestataire.id && (await getInstanceCredential(autre.id)) !== null) {
+      await revokeInstanceCredential(autre.id)
+    }
+  }
+  await consigner(userId, { cles: ['signatureOutil'], prestataire: prestataire.id })
   return { ok: true }
 }
 

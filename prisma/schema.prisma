@@ -285,6 +285,10 @@ model SignatureRequest {
   contenuFige String @default("")
   /// SHA-256 hexadécimal de `contenuFige`
   empreinte   String @default("")
+  /// signature intégrée : ce que le client a fait sur la page `/v/…` (JSON,
+  /// lu et écrit en bloc, voir `core/signature/preuve.ts`). Vide tant qu'il
+  /// n'a rien décidé, et pour tout autre outil.
+  preuve      String @default("")
   /// adresse publique de l'outil au moment de l'envoi : les relances n'ont pas
   /// de requête d'où la déduire. Vide = envoi antérieur au lot 3b.
   origine     String @default("")
@@ -326,6 +330,7 @@ model SignatureEnvoiClos {
   sentAt          DateTime
   completedAt     DateTime?
   empreinte       String    @default("")
+  preuve          String    @default("")
   closAt          DateTime  @default(now())
 
   cra Cra @relation(fields: [craId], references: [id], onDelete: Cascade)

@@ -15,6 +15,7 @@ import {
 } from '@/core/notify/signature'
 import type { Mailer, PieceJointe } from '@/services/notify'
 import { nomFichierCra } from '@/services/cra-pdf'
+import { empreinteOctets } from '@/core/signature/preuve'
 import { envoyerCourriel } from './courriels'
 
 export type SignatureEffet = 'VALIDE' | 'REFUSE' | 'EXPIRE' | 'AUCUN'
@@ -181,17 +182,31 @@ export async function applySignatureStatus(args: {
   // Un abonné qui facture sur `signature.recue` ne facture pas deux fois le
   // même mois parce que le prestataire a relivré son webhook : seul l'appel
   // qui a réclamé la demande et franchi la transition arrive ici.
+  // L'empreinte du PDF archivé entre au journal chaîné : un fichier retouché
+  // ensuite ne la reproduit plus. C'est la seule garantie d'intégrité d'un
+  // document scellé par Takta lui-même, et elle ne coûte rien aux autres.
+  const empreintePdf = args.statut === 'SIGNE' ? await empreinteDuPdfArchive(args.craId) : null
   await appendAudit({
     ...ACTEUR_SYSTEME,
     action: EVENEMENT_PAR_STATUT[args.statut]!,
     entityType: 'Cra',
     entityId: args.craId,
-    payload: { statut: args.statut, statutAvant: statut },
+    payload: {
+      statut: args.statut,
+      statutAvant: statut,
+      ...(args.connector != null ? { outil: args.connector.provider } : {}),
+      ...(empreintePdf !== null ? { empreintePdf } : {}),
+    },
   })
 
   await notifierIssue(args.craId, args.statut === 'SIGNE' ? 'VALIDE' : 'REFUSE', args.mailer ?? null)
 
   return args.statut === 'SIGNE' ? 'VALIDE' : 'REFUSE'
+}
+
+async function empreinteDuPdfArchive(craId: string): Promise<string | null> {
+  const demande = await prisma.signatureRequest.findUnique({ where: { craId }, select: { signedPdf: true } })
+  return demande?.signedPdf != null ? empreinteOctets(new Uint8Array(demande.signedPdf)) : null
 }
 
 /**

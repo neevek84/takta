@@ -72,6 +72,7 @@ export async function cloreEnvoiCourant(
       sentAt: courant.sentAt,
       completedAt: courant.completedAt,
       empreinte: courant.empreinte,
+      preuve: courant.preuve,
       closAt: maintenant,
     },
     update: {},

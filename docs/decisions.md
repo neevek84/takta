@@ -54,6 +54,29 @@ l'API avant de rien appliquer. Le code n'arrivant que par courriel, **SMTP est u
 prérequis du circuit** : sans lui, l'envoi pour signature est refusé. Il n'y a toujours ni compte, ni mot de passe, ni montant
 côté client.
 
+### La signature intégrée (décembre 2026)
+
+Sans prestataire, **Takta peut servir lui-même d'outil de signature** : un
+choix explicite dans Administration · Signature, **jamais le défaut** — sans
+outil réglé, le mode manuel reste en vigueur. Le parcours du client ne change
+pas (lien, code, contenu figé) ; à la place du cadre, la page montre une case
+« j'approuve », le nom tapé, une signature dessinée **facultative** (le nom
+suffit, le clavier n'est jamais exclu), ou un refus motivé.
+
+Ce que le lot 3b disait du webhook — « le message du navigateur ne décide de
+rien, on relit l'état chez le prestataire » — ne s'applique pas ici : **c'est le
+serveur de Takta qui décide**, sous trois gardes : la session ouverte par le
+code, l'envoi en cours du lien, et l'empreinte du contenu figé que la page
+montrait. La décision passe ensuite par le même applicateur que les webhooks.
+
+C'est une **signature électronique simple** (eIDAS, art. 25) : recevable, sans
+présomption de fiabilité. Sa force tient à la preuve : le PDF est recomposé
+depuis le contenu figé, signé dans le pavé « Bon pour accord », suivi d'une page
+de preuve (nom, courriel vérifié par le code, date, IP, navigateur, empreinte du
+contenu) ; l'empreinte SHA-256 du fichier entre au journal chaîné ; une copie
+part au client. Aucun sceau cryptographique : signer le PDF avec une clé de
+l'instance aurait coûté une dépendance pour peu de valeur probante en plus.
+
 ### La facture, décision affinée en cours de route
 
 « L'application ne facture pas » portait au départ une nuance : *elle peut
@@ -122,6 +145,8 @@ des utilisateurs, et se ferait oublier une fois sur deux.
   ajoutés par contribution au dépôt (jamais de greffon chargé à chaud), et un
   **mode manuel** — le PDF signé par tout autre moyen se dépose sur le CRA.
   Second adaptateur : **DocuSeal** (signature dans un nouvel onglet).
+  Troisième entrée : la **signature intégrée** (`takta`), sans prestataire ni
+  webhook (voir § 2).
 - **n8n** disponible : **consommateur** de l'API d'événements, jamais une
   dépendance. Si n8n s'arrête, l'application ne s'en aperçoit pas.
 - **Identité de marque**, relevée sur `kreativpm.fr` : crème `#FAF5ED`, encre

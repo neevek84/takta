@@ -9,7 +9,9 @@ import {
   renouvelerDepuisPage,
   verifierCode,
 } from '@/services/signature/lien-client'
+import { approuverDepuisPage, refuserDepuisPage, type DecisionRaison } from '@/services/signature/integre'
 import { autoriser } from '@/services/signature/limiteur'
+import type { DecisionState } from '@/components/client/ApprobationIntegree'
 import { ipClient } from '@/core/http/ip-client'
 import { lienDeLaSession, ouvrirSession } from './session'
 
@@ -59,4 +61,72 @@ export async function renouvelerSignature(jeton: string): Promise<void> {
   if (lienId === null) return
   await renouvelerDepuisPage(lienId)
   revalidatePath(`/v/${jeton}`)
+}
+
+const MESSAGES_DECISION: Record<DecisionRaison | 'SESSION', string> = {
+  SESSION: 'Votre session a expiré. Rechargez la page et demandez un nouveau code.',
+  LIEN: 'Ce lien n’est plus valable. Utilisez le lien du dernier courriel reçu.',
+  ETAT: 'Ce compte-rendu n’attend plus de décision. Rechargez la page pour voir son état.',
+  DOCUMENT: 'Le document a changé depuis l’ouverture de la page. Rechargez-la avant de décider.',
+  CASE: 'Cochez la case pour confirmer que vous approuvez ce compte-rendu.',
+  NOM: 'Indiquez votre nom.',
+  TRAITS: 'La signature dessinée n’a pas pu être lue. Effacez-la et recommencez, ou approuvez sans dessin.',
+  MOTIF: 'Indiquez le motif du refus.',
+}
+
+async function contexteRequete(): Promise<{ ip: string | null; navigateur: string | null }> {
+  const h = await headers()
+  return { ip: ipClient((nom) => h.get(nom)), navigateur: h.get('user-agent') }
+}
+
+function lireTraits(formData: FormData): unknown {
+  try {
+    return JSON.parse(String(formData.get('traits') ?? '[]'))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Signature intégrée : le client approuve. La session client, ouverte par
+ * le code, est la seule garde ; tout le reste est revérifié par le service.
+ */
+export async function approuverAction(
+  jeton: string,
+  _prev: DecisionState,
+  formData: FormData,
+): Promise<DecisionState> {
+  const lienId = await lienDeLaSession(jeton)
+  if (lienId === null) return { erreur: MESSAGES_DECISION.SESSION }
+  const r = await approuverDepuisPage(
+    lienId,
+    {
+      accepte: formData.get('accepte') === 'oui',
+      nom: String(formData.get('nom') ?? ''),
+      traits: lireTraits(formData),
+      empreinte: String(formData.get('empreinte') ?? ''),
+    },
+    await contexteRequete(),
+  )
+  if (!r.ok) return { erreur: MESSAGES_DECISION[r.raison] }
+  revalidatePath(`/v/${jeton}`)
+  return null
+}
+
+/** Signature intégrée : le client refuse, avec un motif. */
+export async function refuserAction(
+  jeton: string,
+  _prev: DecisionState,
+  formData: FormData,
+): Promise<DecisionState> {
+  const lienId = await lienDeLaSession(jeton)
+  if (lienId === null) return { erreur: MESSAGES_DECISION.SESSION }
+  const r = await refuserDepuisPage(
+    lienId,
+    { motif: String(formData.get('motif') ?? ''), empreinte: String(formData.get('empreinte') ?? '') },
+    await contexteRequete(),
+  )
+  if (!r.ok) return { erreur: MESSAGES_DECISION[r.raison] }
+  revalidatePath(`/v/${jeton}`)
+  return null
 }
