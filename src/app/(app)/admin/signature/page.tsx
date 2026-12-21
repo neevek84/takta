@@ -51,7 +51,7 @@ export default async function AdminSignaturePage({
   const outil = prestataireParId(vue.connexion.prestataire ?? '') ?? PRESTATAIRES[0]!
   const chemin = cheminWebhook(outil.id)
   const urlWebhook = origine === '' ? '' : `${origine}${chemin}`
-  const choix = PRESTATAIRES.map((p) => ({ id: p.id, libelle: p.libelle, champs: p.champs }))
+  const choix = PRESTATAIRES.map((p) => ({ id: p.id, libelle: p.libelle, champs: p.champs, integre: p.integre }))
 
   return (
     <PageShell title="Administration · Signature">
@@ -73,39 +73,42 @@ export default async function AdminSignaturePage({
         illisible={vue.connexion.illisible}
       />
 
-      <Card title={`Webhook à déclarer dans ${outil.libelle}`} className="mt-6">
-        <p className="mb-3 text-sm text-muted">{outil.webhook.aide}</p>
-        {urlWebhook === '' ? (
-          <Banner tone="warning" title="L’adresse publique n’a pas pu être déterminée">
+      {/* La signature intégrée ne reçoit aucun webhook : rien à déclarer nulle part. */}
+      {outil.integre !== true && (
+        <Card title={`Webhook à déclarer dans ${outil.libelle}`} className="mt-6">
+          <p className="mb-3 text-sm text-muted">{outil.webhook.aide}</p>
+          {urlWebhook === '' ? (
+            <Banner tone="warning" title="L’adresse publique n’a pas pu être déterminée">
+              <p>
+                Composez l’URL à la main : l’adresse de cette application, suivie de{' '}
+                <code>{chemin}</code>.
+              </p>
+            </Banner>
+          ) : (
             <p>
-              Composez l’URL à la main : l’adresse de cette application, suivie de{' '}
-              <code>{chemin}</code>.
+              {/* Sélectionnable d'un geste, sans bouton « copier » : le
+                  presse-papiers exige un contexte sécurisé, absent en http local. */}
+              <code className="block break-all rounded-md border border-rule bg-off px-3 py-2 text-sm text-ink">
+                {urlWebhook}
+              </code>
             </p>
-          </Banner>
-        ) : (
-          <p>
-            {/* Sélectionnable d'un geste, sans bouton « copier » : le
-                presse-papiers exige un contexte sécurisé, absent en http local. */}
-            <code className="block break-all rounded-md border border-rule bg-off px-3 py-2 text-sm text-ink">
-              {urlWebhook}
-            </code>
-          </p>
-        )}
-        <p className="mt-3 text-sm text-ink">Événements à cocher :</p>
-        <ul className="ml-5 list-disc text-sm text-ink">
-          {outil.webhook.evenements.map((e) => (
-            <li key={e}>
-              <code>{e}</code>
-            </li>
-          ))}
-        </ul>
+          )}
+          <p className="mt-3 text-sm text-ink">Événements à cocher :</p>
+          <ul className="ml-5 list-disc text-sm text-ink">
+            {outil.webhook.evenements.map((e) => (
+              <li key={e}>
+                <code>{e}</code>
+              </li>
+            ))}
+          </ul>
 
-        <SecretWebhook
-          provenance={vue.webhook.provenance}
-          genereLe={vue.webhook.genereLe}
-          illisible={vue.webhook.illisible}
-        />
-      </Card>
+          <SecretWebhook
+            provenance={vue.webhook.provenance}
+            genereLe={vue.webhook.genereLe}
+            illisible={vue.webhook.illisible}
+          />
+        </Card>
+      )}
 
       <TestConnexion />
     </PageShell>

@@ -82,7 +82,7 @@ Le nom se dit en deux temps, comme un mécanisme qui avance. Au milieu, un **k**
 |---|---|
 | Saisie au jour, au créneau ou à l'heure | Chronomètre, minuterie, pointage |
 | Prévisionnel adossé à l'engagement vendu | Facturation, devis, comptabilité |
-| CRA mensuel en PDF, signable (le client signe dans l'outil, par lien et code à usage unique) | Compte ou espace client |
+| CRA mensuel en PDF, signable (le client signe dans l'outil, par lien et code à usage unique), avec Documenso, DocuSeal, ou la signature intégrée sans prestataire | Compte ou espace client |
 | Verrouillage du mois validé | Modification rétroactive d'un mois signé |
 | Connecteurs Dolibarr, Google Agenda, signature | Rien d'obligatoire : tout est optionnel |
 

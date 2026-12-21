@@ -9,7 +9,8 @@ describe('catalogue des outils de signature', () => {
   })
 
   it('chaque outil déclare un en-tête de secret en minuscules et des événements', () => {
-    for (const p of PRESTATAIRES) {
+    // La signature intégrée n'a pas de webhook : elle est testée à part.
+    for (const p of PRESTATAIRES.filter((x) => x.integre !== true)) {
       expect(p.webhook.enteteSecret).toBe(p.webhook.enteteSecret.toLowerCase())
       expect(p.webhook.evenements.length).toBeGreaterThan(0)
       expect(p.libelle).not.toBe('')
@@ -32,6 +33,20 @@ describe('catalogue des outils de signature', () => {
       eventId: 'DOCUMENT_COMPLETED:env_1',
     })
     expect(d.creer({ baseUrl: 'https://sign.exemple.test', apiKey: 'k' }, async () => new Response()).provider).toBe('documenso')
+  })
+
+  it('signature intégrée : ni webhook, ni cadre, ni instance, et SMTP seul vérifié', async () => {
+    const i = prestataireParId('takta')!
+    expect(i.integre).toBe(true)
+    expect(i.affichage).toBe('INTEGRE')
+    expect(i.webhook.lire('{"event":"DOCUMENT_COMPLETED","payload":{"envelopeId":"env_1"}}')).toBeNull()
+    expect(i.origineCadre({ baseUrl: '', apiKey: '' })).toBe('')
+    expect(i.creer({ baseUrl: '', apiKey: '' }, async () => new Response()).provider).toBe('takta')
+    const sans = await i.verifier({ config: { baseUrl: '', apiKey: '' }, fetchFn: async () => new Response(), smtpConfigure: false })
+    expect(sans.ok).toBe(false)
+    expect(sans.verifications.map((v) => v.cle)).toEqual(['configuration', 'smtp'])
+    const avec = await i.verifier({ config: { baseUrl: '', apiKey: '' }, fetchFn: async () => new Response(), smtpConfigure: true })
+    expect(avec.ok).toBe(true)
   })
 
   it('un identifiant inconnu ne rend rien', () => {

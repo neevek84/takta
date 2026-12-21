@@ -433,3 +433,50 @@ describe('changer d outil avec des envois en attente', () => {
     }
   })
 })
+
+describe('signature intégrée', () => {
+  it('se choisit sans adresse ni clé, retire l outil précédent, et n autorise aucun cadre', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const avant = await currentAuditSeq()
+    const r = await enregistrerConnexion({ userId, prestataire: 'takta', baseUrl: '', apiKey: '' })
+    expect(r).toEqual({ ok: true })
+    expect(await lire()).toEqual({ provenance: 'ecran', prestataire: 'takta', baseUrl: '', apiKey: '' })
+    expect(await origineCadreEnVigueur()).toBe('')
+    expect(await prisma.providerCredential.count({ where: { provider: PROVIDER_DOCUMENSO } })).toBe(0)
+    const vue = await vueReglagesSignature()
+    expect(vue.connexion).toMatchObject({ provenance: 'ecran', prestataire: 'takta', ligne: true, illisible: false })
+    const journal = await readAuditSince({ since: avant })
+    expect(journal.find((e) => e.action === 'reglage.modifie')?.payload).toMatchObject({ prestataire: 'takta' })
+  })
+
+  it('le bouton Tester ne vérifie que SMTP', async () => {
+    await enregistrerConnexion({ userId, prestataire: 'takta', baseUrl: '', apiKey: '' })
+    const fetchFn: SignatureFetchLike = async () => {
+      throw new Error('aucun appel réseau attendu')
+    }
+    const r = await testerConfigurationSignature({ fetchFn, smtpConfigure: async () => true })
+    expect(r.ok).toBe(true)
+    expect(r.verifications.map((v) => v.cle)).toEqual(['configuration', 'smtp'])
+  })
+
+  it('déconnecter rend Takta au mode manuel', async () => {
+    await enregistrerConnexion({ userId, prestataire: 'takta', baseUrl: '', apiKey: '' })
+    await retirerConnexionDocumenso({ userId })
+    expect((await lire()).prestataire).toBeNull()
+  })
+
+  it('refusée tant qu un envoi attend chez un prestataire', async () => {
+    await enregistrerConnexionDocumenso({ userId, baseUrl: 'https://sign.exemple.test', apiKey: CLE_ECRAN })
+    const client = await prisma.client.create({ data: { name: 'REGLAGES intégrée' } })
+    const mission = await prisma.mission.create({ data: { clientId: client.id, label: 'M' } })
+    const cra = await prisma.cra.create({ data: { missionId: mission.id, userId, month: new Date('2026-10-01T00:00:00Z'), status: 'ENVOYE' } })
+    await prisma.signatureRequest.create({ data: { craId: cra.id, provider: 'documenso', status: 'EN_ATTENTE' } })
+    try {
+      const r = await enregistrerConnexion({ userId, prestataire: 'takta', baseUrl: '', apiKey: '' })
+      expect(r.ok).toBe(false)
+      expect((await lire()).prestataire).toBe('documenso')
+    } finally {
+      await prisma.client.delete({ where: { id: client.id } })
+    }
+  })
+})

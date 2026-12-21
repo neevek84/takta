@@ -612,6 +612,20 @@ qu’un outil à la fois ; en enregistrer un retire les réglages des autres.
 - **Changer d’outil** est refusé tant que des envois attendent une signature chez
   l’outil actuel : leur état ne pourrait plus être relu.
 
+### Signature intégrée (sans prestataire)
+
+- **Réglage** : choisir « Signature intégrée à Takta » dans Administration · Signature.
+  Rien à saisir, aucun webhook ; « Tester » ne vérifie que SMTP. Jamais le défaut.
+- **Côté client** : sur la page `/v/…`, après le code, une case « j’approuve », le nom,
+  une signature dessinée facultative, ou un refus motivé
+  (`src/services/signature/integre.ts`). L’empreinte du contenu affiché doit être celle
+  de l’envoi en cours.
+- **Preuve** : `SignatureRequest.preuve` (JSON : nom, traits, courriel vérifié, date,
+  IP, navigateur, empreinte). Le PDF signé est recomposé depuis le contenu figé, avec
+  une page de preuve (`src/core/signature/preuve.ts`) ; son SHA-256 entre au journal
+  avec `signature.recue` (`empreintePdf`).
+- **Valeur** : signature électronique simple (eIDAS, art. 25), sans sceau cryptographique.
+
 ### DocuSeal
 
 - **Réglage** : l’URL de l’API (`https://<instance>/api` en auto-hébergé,

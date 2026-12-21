@@ -19,6 +19,8 @@ export const LIBELLE_PROVENANCE: Record<Provenance, string> = {
 export interface ChoixPrestataire {
   id: string
   libelle: string
+  /** Takta lui-même : rien à saisir */
+  integre?: boolean
   champs: {
     baseUrl: { libelle: string; aide: string; exemple?: string }
     apiKey: { libelle: string; aide: string }
@@ -61,6 +63,7 @@ export function ConnexionForm({
   const outil = prestataires.find((p) => p.id === choisi) ?? prestataires[0]!
   // Une clé enregistrée ne se conserve que pour le même outil.
   const cleEnregistree = provenance === 'ecran' && choisi === prestataire
+  const integreEnVigueur = provenance === 'ecran' && prestataires.find((p) => p.id === prestataire)?.integre === true
 
   return (
     <Card title="Outil de signature">
@@ -72,7 +75,9 @@ export function ConnexionForm({
           ? "Les variables DOCUMENSO_URL et DOCUMENSO_API_KEY servent de repli. Un réglage enregistré ici l'emporte sur elles."
           : provenance === 'aucune'
             ? 'Sans outil, Takta est en mode manuel : le PDF se télécharge, les transitions du CRA sont manuelles, et le PDF signé par tout autre moyen se dépose sur l’écran du CRA.'
-            : "La clé d'API est chiffrée au repos et n'est jamais réaffichée."}
+            : integreEnVigueur
+              ? 'Signature intégrée : le client approuve sur la page de son lien, après le code reçu par courriel. Aucun prestataire, aucune clé.'
+              : "La clé d'API est chiffrée au repos et n'est jamais réaffichée."}
       </p>
       {illisible && (
         <div className="mb-3">
@@ -108,34 +113,44 @@ export function ConnexionForm({
             ))}
           </select>
         </label>
-        <Field
-          key={`url-${outil.id}`}
-          label={outil.champs.baseUrl.libelle}
-          name="baseUrl"
-          // Une URL venue de l'environnement ne se préremplit pas : l'enregistrer
-          // telle quelle la ferait passer à l'écran sans qu'on l'ait voulu.
-          defaultValue={cleEnregistree ? baseUrl : ''}
-          placeholder={outil.champs.baseUrl.exemple}
-          inputMode="url"
-          hint={outil.champs.baseUrl.aide !== '' ? outil.champs.baseUrl.aide : undefined}
-          className="w-80"
-        />
-        <Field
-          key={`cle-${outil.id}`}
-          label={outil.champs.apiKey.libelle}
-          name="apiKey"
-          type="password"
-          autoComplete="off"
-          // Aucune `defaultValue` : la saisie repart vide, toujours.
-          hint={
-            cleEnregistree
-              ? 'Une clé est enregistrée : laisser vide pour conserver.'
-              : outil.champs.apiKey.aide !== ''
-                ? outil.champs.apiKey.aide
-                : undefined
-          }
-          className="w-64"
-        />
+        {outil.integre === true ? (
+          <p className="max-w-xl text-sm text-muted">
+            Le client approuve le CRA sur la page de son lien : une case à cocher, son nom, et s’il le veut sa
+            signature dessinée. Takta produit le PDF signé avec une page de preuve. C’est une signature
+            électronique simple (eIDAS, art. 25). SMTP est requis pour le code du client.
+          </p>
+        ) : (
+          <>
+            <Field
+              key={`url-${outil.id}`}
+              label={outil.champs.baseUrl.libelle}
+              name="baseUrl"
+              // Une URL venue de l'environnement ne se préremplit pas : l'enregistrer
+              // telle quelle la ferait passer à l'écran sans qu'on l'ait voulu.
+              defaultValue={cleEnregistree ? baseUrl : ''}
+              placeholder={outil.champs.baseUrl.exemple}
+              inputMode="url"
+              hint={outil.champs.baseUrl.aide !== '' ? outil.champs.baseUrl.aide : undefined}
+              className="w-80"
+            />
+            <Field
+              key={`cle-${outil.id}`}
+              label={outil.champs.apiKey.libelle}
+              name="apiKey"
+              type="password"
+              autoComplete="off"
+              // Aucune `defaultValue` : la saisie repart vide, toujours.
+              hint={
+                cleEnregistree
+                  ? 'Une clé est enregistrée : laisser vide pour conserver.'
+                  : outil.champs.apiKey.aide !== ''
+                    ? outil.champs.apiKey.aide
+                    : undefined
+              }
+              className="w-64"
+            />
+          </>
+        )}
         <Button type="submit" variant="primary" loading={enCours}>
           {enCours ? 'Enregistrement' : 'Enregistrer'}
         </Button>

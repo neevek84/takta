@@ -5,7 +5,7 @@ import type {
   SignatureFetchLike,
   SignatureWebhookLu,
 } from '@/core/signature/connector'
-import { PROVIDER_DOCUMENSO } from './constants'
+import { PROVIDER_DOCUMENSO, PROVIDER_INTEGRE } from './constants'
 import { createDocumensoConnector, parseDocumensoWebhook } from './documenso'
 import {
   PROVIDER_DOCUSEAL,
@@ -13,7 +13,8 @@ import {
   parseDocusealWebhook,
   verifierDocuseal,
 } from './docuseal'
-import { verifierDocumenso, type ResultatVerification } from './verification'
+import { createIntegreConnector } from './integre'
+import { verifierDocumenso, verifierSmtp, type ResultatVerification } from './verification'
 
 /**
  * Le catalogue des outils de signature que Takta sait piloter.
@@ -49,8 +50,13 @@ export interface PrestataireSignature {
   /** écrit dans `ExternalLink.provider` et `SignatureRequest.provider` : ne change jamais */
   id: string
   libelle: string
-  /** cadre embarqué si l'outil l'accepte, sinon nouvel onglet */
+  /** cadre embarqué si l'outil l'accepte, sinon nouvel onglet ; `INTEGRE` pour Takta lui-même */
   affichage: SignatureAffichage
+  /**
+   * Takta sert lui-même d'outil : ni instance, ni clé, ni webhook. L'écran
+   * de réglage ne demande rien d'autre que le choix.
+   */
+  integre?: boolean
   evenementsCadre: SignatureEvenementsCadre
   champs: { baseUrl: ChampReglage; apiKey: ChampReglage }
   webhook: {
@@ -137,8 +143,50 @@ const DOCUSEAL: PrestataireSignature = {
     verifierDocuseal({ baseUrl: config.baseUrl, apiKey: config.apiKey, fetchFn, smtpConfigure }),
 }
 
+/**
+ * La signature intégrée : Takta lui-même, sans prestataire. Le client approuve
+ * sur la page `/v/…` (case, nom, signature dessinée facultative) ; c'est une
+ * signature électronique simple, et sa preuve est le PDF scellé.
+ *
+ * **Un choix explicite**, jamais le défaut : sans outil réglé, Takta reste en
+ * mode manuel.
+ */
+const INTEGRE: PrestataireSignature = {
+  id: PROVIDER_INTEGRE,
+  libelle: 'Signature intégrée à Takta (sans prestataire)',
+  affichage: 'INTEGRE',
+  integre: true,
+  evenementsCadre: { signe: [], refuse: [], erreur: [] },
+  champs: {
+    baseUrl: { libelle: '', aide: '' },
+    apiKey: { libelle: '', aide: '' },
+  },
+  webhook: {
+    enteteSecret: '',
+    evenements: [],
+    aide: '',
+    lire: () => null,
+  },
+  creer: () => createIntegreConnector(),
+  origineCadre: () => '',
+  verifier: async ({ smtpConfigure }) => {
+    const smtp = verifierSmtp(smtpConfigure)
+    return {
+      ok: smtp.etat === 'ok',
+      verifications: [
+        {
+          cle: 'configuration',
+          etat: 'ok',
+          texte: 'Signature intégrée : aucun prestataire à joindre, le client approuve sur la page de son lien.',
+        },
+        smtp,
+      ],
+    }
+  },
+}
+
 /** Dans l'ordre de l'écran. Le premier est celui des variables d'environnement historiques. */
-export const PRESTATAIRES: readonly PrestataireSignature[] = [DOCUMENSO, DOCUSEAL]
+export const PRESTATAIRES: readonly PrestataireSignature[] = [DOCUMENSO, DOCUSEAL, INTEGRE]
 
 export function prestataireParId(id: string): PrestataireSignature | null {
   return PRESTATAIRES.find((p) => p.id === id) ?? null

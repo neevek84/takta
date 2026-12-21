@@ -90,6 +90,32 @@ describe('ConnexionForm : choix de l outil', () => {
   })
 })
 
+describe('ConnexionForm : signature intégrée', () => {
+  const AVEC_INTEGREE = [
+    ...OUTILS,
+    { id: 'takta', libelle: 'Signature intégrée', integre: true, champs: { baseUrl: { libelle: '', aide: '' }, apiKey: { libelle: '', aide: '' } } },
+  ]
+
+  it('ne demande ni adresse ni clé, et s enregistre par le seul choix', async () => {
+    render(<ConnexionForm prestataires={AVEC_INTEGREE} prestataire="documenso" baseUrl="" provenance="aucune" enregistreLe={null} />)
+    await userEvent.selectOptions(screen.getByLabelText('Outil'), 'takta')
+    expect(screen.queryByLabelText("URL de l'instance Documenso")).toBeNull()
+    expect(document.querySelector('input[name="apiKey"]')).toBeNull()
+    expect(document.body.textContent).toContain('signature électronique simple')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+    await waitFor(() => expect(enregistrerSignature).toHaveBeenCalled())
+    const fd = enregistrerSignature.mock.calls[0]![1] as FormData
+    expect(fd.get('prestataire')).toBe('takta')
+  })
+
+  it('en vigueur : le dit, et propose Déconnecter', () => {
+    render(<ConnexionForm prestataires={AVEC_INTEGREE} prestataire="takta" baseUrl="" provenance="ecran" enregistreLe={new Date()} />)
+    expect(document.body.textContent).toContain('Aucun prestataire, aucune clé.')
+    expect(screen.getByRole('button', { name: 'Déconnecter' })).toBeTruthy()
+  })
+})
+
 describe('réglages illisibles', () => {
   it('ConnexionForm le dit et propose Déconnecter même sans clé lisible', () => {
     render(<ConnexionForm prestataires={OUTILS} prestataire="documenso" baseUrl="" provenance="aucune" enregistreLe={null} ligne illisible />)

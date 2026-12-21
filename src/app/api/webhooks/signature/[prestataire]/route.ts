@@ -16,7 +16,10 @@ export async function POST(
 ): Promise<Response> {
   const { prestataire: id } = await params
   const prestataire = prestataireParId(id)
-  if (prestataire === null) return Response.json({ resultat: 'INCONNU' }, { status: 404 })
+  // La signature intégrée n'a pas de webhook : personne ne doit pouvoir en livrer.
+  if (prestataire === null || prestataire.integre === true) {
+    return Response.json({ resultat: 'INCONNU' }, { status: 404 })
+  }
 
   const rawBody = await request.text()
   const resultat = await handleSignatureWebhook({

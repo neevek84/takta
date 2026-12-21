@@ -12,11 +12,21 @@ const { resoudreLien, lireVueClient, lienDeLaSession, origineCadreEnVigueur } = 
 vi.mock('@/services/signature/lien-client', () => ({ resoudreLien, lireVueClient }))
 vi.mock('@/services/signature/reglages', () => ({ origineCadreEnVigueur }))
 vi.mock('./session', () => ({ lienDeLaSession }))
-vi.mock('./actions', () => ({ confirmerSignature: vi.fn(), renouvelerSignature: vi.fn() }))
+vi.mock('./actions', () => ({
+  confirmerSignature: vi.fn(),
+  renouvelerSignature: vi.fn(),
+  approuverAction: vi.fn(),
+  refuserAction: vi.fn(),
+}))
 // Ce test porte sur la politique de la page, pas sur ses composants.
 vi.mock('@/components/client/CraLecture', () => ({ CraLecture: () => <div /> }))
 vi.mock('@/components/client/CadreSignature', () => ({ CadreSignature: () => <div /> }))
 vi.mock('@/components/client/FormulaireCode', () => ({ FormulaireCode: () => <div /> }))
+vi.mock('@/components/client/ApprobationIntegree', () => ({
+  ApprobationIntegree: (p: { empreinte: string; signataireNom: string }) => (
+    <div data-testid="approbation" data-empreinte={p.empreinte} data-nom={p.signataireNom} />
+  ),
+}))
 
 import PageClient from './page'
 
@@ -69,7 +79,7 @@ describe('page client — la politique des cadres', () => {
 })
 
 describe('page client — comment le client signe', () => {
-  function vue(affichage: 'CADRE' | 'ONGLET') {
+  function vue(affichage: 'CADRE' | 'ONGLET' | 'INTEGRE', extra: Record<string, unknown> = {}) {
     return {
       etat: 'ACTIF',
       document: {},
@@ -82,6 +92,9 @@ describe('page client — comment le client signe', () => {
       urlEmbarquee: 'https://sign.exemple.test/signer/j1',
       affichage,
       evenementsCadre: { signe: [], refuse: [], erreur: [] },
+      signataireNom: 'Jeanne Martin',
+      decisionEnregistree: false,
+      ...extra,
     }
   }
 
@@ -104,5 +117,22 @@ describe('page client — comment le client signe', () => {
     await rendre()
     expect(document.body.textContent).toContain('dans le cadre ci-dessous')
     expect(document.body.textContent).not.toContain('Ouvrir la page de signature')
+  })
+
+  it('signature intégrée : le bloc d approbation, avec l empreinte et le nom du destinataire', async () => {
+    lireVueClient.mockResolvedValue(vue('INTEGRE', { urlEmbarquee: '' }))
+    await rendre()
+    const bloc = document.querySelector('[data-testid="approbation"]')
+    expect(bloc?.getAttribute('data-empreinte')).toBe('abcdef0123456789')
+    expect(bloc?.getAttribute('data-nom')).toBe('Jeanne Martin')
+    expect(document.body.textContent).not.toContain('dans le cadre ci-dessous')
+    expect(document.body.textContent).not.toContain('Ouvrir la page de signature')
+  })
+
+  it('signature intégrée : une décision enregistrée ne repropose pas le formulaire', async () => {
+    lireVueClient.mockResolvedValue(vue('INTEGRE', { urlEmbarquee: '', decisionEnregistree: true }))
+    await rendre()
+    expect(document.querySelector('[data-testid="approbation"]')).toBeNull()
+    expect(document.body.textContent).toContain('Votre décision est enregistrée')
   })
 })

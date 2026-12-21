@@ -158,6 +158,8 @@ export async function sendCraForSignature(
       motifRefus: '',
       contenuFige: json,
       empreinte,
+      // la preuve d'une signature intégrée ne sert que l'envoi qui l'a reçue
+      preuve: '',
       origine,
       signataireNom: destinataire.nom,
       signataireEmail: destinataire.email,

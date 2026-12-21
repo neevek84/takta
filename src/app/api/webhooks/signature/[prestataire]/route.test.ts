@@ -42,6 +42,12 @@ describe('POST /api/webhooks/signature/<outil>', () => {
     expect(etat.appels).toEqual([])
   })
 
+  it('la signature intégrée n a pas de webhook : 404, sans appeler le service', async () => {
+    const r = await requete('takta', '{}')
+    expect(r.status).toBe(404)
+    expect(etat.appels).toEqual([])
+  })
+
   it('rend le code du refus', async () => {
     etat.resultat = { ok: false, raison: 'SIGNATURE_INVALIDE' }
     expect((await requete('documenso', '{}')).status).toBe(401)

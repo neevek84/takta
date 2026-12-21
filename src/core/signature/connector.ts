@@ -117,9 +117,10 @@ export interface SignatureConnector {
 /**
  * Comment le client signe : dans un cadre embarqué dans la page `/v/…`, ou
  * dans un nouvel onglet chez le prestataire quand celui-ci refuse d'être
- * encadré. Le cadre reste le choix par défaut.
+ * encadré. Le cadre reste le choix par défaut. `INTEGRE` : sans prestataire,
+ * la page montre son propre bloc d'approbation.
  */
-export type SignatureAffichage = 'CADRE' | 'ONGLET'
+export type SignatureAffichage = 'CADRE' | 'ONGLET' | 'INTEGRE'
 
 /**
  * Les valeurs du champ `action` (ou équivalent) des messages que le cadre du

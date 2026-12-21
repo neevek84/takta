@@ -47,7 +47,9 @@ export async function handleSignatureWebhook(args: {
   prestataire?: string
 }): Promise<WebhookOutcome> {
   const prestataire = prestataireParId(args.prestataire ?? PROVIDER_DOCUMENSO)
-  if (prestataire === null) return { ok: false, raison: 'CHARGE_ILLISIBLE' }
+  // La signature intégrée ne reçoit rien de l'extérieur : c'est la page du
+  // client, sous sa session, qui décide.
+  if (prestataire === null || prestataire.integre === true) return { ok: false, raison: 'CHARGE_ILLISIBLE' }
 
   // Le secret d'Administration · Signature, sinon `SIGNATURE_WEBHOOK_SECRET`.
   const secret = args.secret ?? (await lireSecretWebhook())
